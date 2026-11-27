@@ -13,9 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 import com.banking.entity.TransactionAudit;
 import com.banking.repository.TransactionAuditRepository;
 import java.math.BigDecimal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class TransactionFailureService {
+    private static final Logger logger =
+            LoggerFactory.getLogger(TransactionFailureService.class);
 
     private final AccountRepository accountRepository;
     private final BankTransactionRepository bankTransactionRepository;
@@ -35,6 +39,7 @@ public class TransactionFailureService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordFailure(
+
             String transactionId,
             String type,
             BigDecimal amount,
@@ -42,9 +47,19 @@ public class TransactionFailureService {
             Long destinationAccountId,
             String errorCategory,
             String reason,Long durationMs) {
-
+        logger.info(
+                "Recording failed transaction: transactionId={}, type={}, errorCategory={}, durationMs={}",
+                transactionId,
+                type,
+                errorCategory,
+                durationMs
+        );
         // Do not overwrite an existing transaction.
         if (bankTransactionRepository.existsById(transactionId)) {
+            logger.info(
+                    "Failed transaction recording skipped: transaction already exists, transactionId={}",
+                    transactionId
+            );
             return;
         }
 
@@ -93,6 +108,12 @@ public class TransactionFailureService {
         );
 
         transactionAuditRepository.save(audit);
+        logger.info(
+                "Failed transaction recorded successfully: transactionId={}, errorCategory={}, durationMs={}",
+                transactionId,
+                errorCategory,
+                durationMs
+        );
     }
 }
 

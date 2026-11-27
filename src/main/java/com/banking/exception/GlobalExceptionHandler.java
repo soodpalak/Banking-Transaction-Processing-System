@@ -12,14 +12,17 @@ import java.util.LinkedHashMap;
 import java.util.stream.Collectors;
 import java.time.LocalDateTime;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
+    private static final Logger logger =
+            LoggerFactory.getLogger(GlobalExceptionHandler.class);
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<Map<String, Object>> handleDuplicateResource(
             DuplicateResourceException exception) {
-
+        logger.warn("Duplicate resource error: {}", exception.getMessage());
         Map<String, Object> response = Map.of(
                 "timestamp", LocalDateTime.now(),
                 "status", 409,
@@ -34,7 +37,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidationErrors(
             MethodArgumentNotValidException exception) {
-
+        logger.warn("Request validation failed: {}", exception.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .collect(Collectors.joining(", ")));
         Map<String, String> fieldErrors = exception.getBindingResult()
                 .getFieldErrors()
                 .stream()
@@ -60,7 +67,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleResourceNotFound(
             ResourceNotFoundException exception) {
-
+        logger.warn("Resource not found: {}", exception.getMessage());
         Map<String, Object> response = Map.of(
                 "timestamp", LocalDateTime.now(),
                 "status", 404,
@@ -75,7 +82,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(
             IllegalArgumentException exception) {
-
+        logger.warn("Invalid argument: {}", exception.getMessage());
         Map<String, Object> response = Map.of(
                 "timestamp", LocalDateTime.now(),
                 "status", 400,
@@ -91,7 +98,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalState(
             IllegalStateException exception) {
-
+        logger.warn("Invalid application state: {}", exception.getMessage());
         Map<String, Object> response = Map.of(
                 "timestamp", LocalDateTime.now(),
                 "status", 409,
@@ -106,7 +113,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(
             DataIntegrityViolationException exception) {
-
+        logger.error("Database integrity violation occurred", exception);
         Map<String, Object> response = Map.of(
                 "timestamp", LocalDateTime.now(),
                 "status", 409,
