@@ -16,7 +16,6 @@ import com.banking.entity.TransactionAudit;
 import com.banking.repository.TransactionAuditRepository;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionSynchronizationAdapter;
 import java.time.LocalDateTime;
 @Service
 public class TransactionService {
@@ -25,7 +24,9 @@ public class TransactionService {
     private final BankTransactionRepository bankTransactionRepository;
     private final TransactionFailureService transactionFailureService;
     private final TransactionAuditRepository transactionAuditRepository;
-
+    private long calculateDuration(long startTimeNanos) {
+        return (System.nanoTime() - startTimeNanos) / 1_000_000;
+    }
 public TransactionService(
         AccountRepository accountRepository,
         BankTransactionRepository bankTransactionRepository,
@@ -40,7 +41,7 @@ public TransactionService(
 
     @Transactional
     public TransactionResponse deposit(DepositRequest request) {
-
+        long startTimeNanos = System.nanoTime();
         if (bankTransactionRepository.existsById(
                 request.getTransactionId())) {
 
@@ -60,7 +61,7 @@ public TransactionService(
                     null,
                     account.getAccountId(),
                     "ACCOUNT_INACTIVE",
-                    "Deposit rejected because account is not active"
+                    "Deposit rejected because account is not active",startTimeNanos
             );
 
             throw new IllegalStateException(
@@ -90,7 +91,8 @@ public TransactionService(
         recordSuccessAudit(
                 transaction,
                 "DEPOSIT_SUCCESS",
-                "Deposit completed successfully"
+                "Deposit completed successfully",
+                calculateDuration(startTimeNanos)
         );
         return new TransactionResponse(
                 transaction.getTransactionId(),
@@ -106,6 +108,7 @@ public TransactionService(
 
     @Transactional
     public TransactionResponse withdraw(WithdrawalRequest request) {
+        long startTimeNanos = System.nanoTime();
         // Check duplicate transaction ID
         if (bankTransactionRepository.existsById(
                 request.getTransactionId())) {
@@ -130,7 +133,7 @@ public TransactionService(
                     account.getAccountId(),
                     null,
                     "ACCOUNT_INACTIVE",
-                    "Withdrawal rejected because account is not active"
+                    "Withdrawal rejected because account is not active", startTimeNanos
             );
 
             throw new IllegalStateException(
@@ -147,7 +150,7 @@ public TransactionService(
                     account.getAccountId(),
                     null,
                     "INSUFFICIENT_BALANCE",
-                    "Withdrawal rejected due to insufficient balance"
+                    "Withdrawal rejected due to insufficient balance",startTimeNanos
             );
 
             throw new IllegalArgumentException(
@@ -174,7 +177,8 @@ public TransactionService(
         recordSuccessAudit(
                 transaction,
                 "WITHDRAWAL_SUCCESS",
-                "Withdrawal completed successfully"
+                "Withdrawal completed successfully",
+                calculateDuration(startTimeNanos)
         );
 
         //  Return response
@@ -190,7 +194,7 @@ public TransactionService(
     }
     @Transactional
     public TransactionResponse transfer(TransferRequest request) {
-
+        long startTimeNanos = System.nanoTime();
         System.out.println("DEBUG Transaction ID: "
                 + request.getTransactionId());
 
@@ -286,7 +290,7 @@ public TransactionService(
                     sourceAccount.getAccountId(),
                     destinationAccount.getAccountId(),
                     "ACCOUNT_INACTIVE",
-                    "Transfer rejected because one or both accounts are inactive"
+                    "Transfer rejected because one or both accounts are inactive",startTimeNanos
             );
 
             throw new IllegalStateException(
@@ -304,7 +308,7 @@ public TransactionService(
                     sourceAccount.getAccountId(),
                     destinationAccount.getAccountId(),
                     "INSUFFICIENT_BALANCE",
-                    "Transfer rejected due to insufficient source account balance"
+                    "Transfer rejected due to insufficient source account balance",startTimeNanos
             );
 
             throw new IllegalArgumentException(
@@ -338,7 +342,8 @@ public TransactionService(
         recordSuccessAudit(
                 transaction,
                 "TRANSFER_SUCCESS",
-                "Transfer completed successfully"
+                "Transfer completed successfully",
+                calculateDuration(startTimeNanos)
         );
 
         // 8. Return transaction response
@@ -359,7 +364,7 @@ public TransactionService(
             Long sourceAccountId,
             Long destinationAccountId,
             String errorCategory,
-            String reason) {
+            String reason,long startTimeNanos) {
 
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
@@ -376,7 +381,7 @@ public TransactionService(
                                         sourceAccountId,
                                         destinationAccountId,
                                         errorCategory,
-                                        reason
+                                        reason, calculateDuration(startTimeNanos)
                                 );
                             } catch (Exception exception) {
                                 System.err.println(
@@ -393,13 +398,15 @@ public TransactionService(
     private void recordSuccessAudit(
             BankTransaction transaction,
             String eventType,
-            String details) {
+            String details,
+            Long durationMs) {
 
         TransactionAudit audit = new TransactionAudit();
 
         audit.setTransaction(transaction);
         audit.setEventType(eventType);
         audit.setThreadName(Thread.currentThread().getName());
+        audit.setDurationMs(durationMs);
         audit.setDetails(details);
 
         transactionAuditRepository.save(audit);

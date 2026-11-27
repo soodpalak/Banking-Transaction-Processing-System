@@ -41,7 +41,7 @@ public class TransactionFailureService {
             Long sourceAccountId,
             Long destinationAccountId,
             String errorCategory,
-            String reason) {
+            String reason,Long durationMs) {
 
         // Do not overwrite an existing transaction.
         if (bankTransactionRepository.existsById(transactionId)) {
@@ -85,7 +85,8 @@ public class TransactionFailureService {
         audit.setThreadName(
                 Thread.currentThread().getName()
         );
-        audit.setDurationMs(null);
+      //  audit.setDurationMs(null);
+        audit.setDurationMs(durationMs);
         audit.setDetails(
                 "Category: " + errorCategory +
                         "; Reason: " + reason
