@@ -12,20 +12,31 @@ import com.banking.exception.ResourceNotFoundException;
 import com.banking.dto.TransferRequest;
 import java.math.BigDecimal;
 import com.banking.entity.BankTransaction;
+import com.banking.entity.TransactionAudit;
+import com.banking.repository.TransactionAuditRepository;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationAdapter;
 import java.time.LocalDateTime;
 @Service
 public class TransactionService {
 
     private final AccountRepository accountRepository;
     private final BankTransactionRepository bankTransactionRepository;
+    private final TransactionFailureService transactionFailureService;
+    private final TransactionAuditRepository transactionAuditRepository;
 
-    public TransactionService(
-            AccountRepository accountRepository,
-            BankTransactionRepository bankTransactionRepository) {
+public TransactionService(
+        AccountRepository accountRepository,
+        BankTransactionRepository bankTransactionRepository,
+        TransactionFailureService transactionFailureService,
+        TransactionAuditRepository transactionAuditRepository) {
 
-        this.accountRepository = accountRepository;
-        this.bankTransactionRepository = bankTransactionRepository;
-    }
+    this.accountRepository = accountRepository;
+    this.bankTransactionRepository = bankTransactionRepository;
+    this.transactionFailureService = transactionFailureService;
+    this.transactionAuditRepository = transactionAuditRepository;
+}
 
     @Transactional
     public TransactionResponse deposit(DepositRequest request) {
@@ -41,6 +52,17 @@ public class TransactionService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Account not found"));
         if (!"ACTIVE".equals(account.getStatus())) {
+
+            registerFailureAfterRollback(
+                    request.getTransactionId(),
+                    "DEPOSIT",
+                    request.getAmount(),
+                    null,
+                    account.getAccountId(),
+                    "ACCOUNT_INACTIVE",
+                    "Deposit rejected because account is not active"
+            );
+
             throw new IllegalStateException(
                     "Account is not active");
         }
@@ -65,6 +87,11 @@ public class TransactionService {
         transaction.setDestinationAccount(account);
 
         bankTransactionRepository.save(transaction);
+        recordSuccessAudit(
+                transaction,
+                "DEPOSIT_SUCCESS",
+                "Deposit completed successfully"
+        );
         return new TransactionResponse(
                 transaction.getTransactionId(),
                 transaction.getType(),
@@ -95,12 +122,34 @@ public class TransactionService {
 
         //  Check account status
         if (!"ACTIVE".equals(account.getStatus())) {
+
+            registerFailureAfterRollback(
+                    request.getTransactionId(),
+                    "WITHDRAWAL",
+                    request.getAmount(),
+                    account.getAccountId(),
+                    null,
+                    "ACCOUNT_INACTIVE",
+                    "Withdrawal rejected because account is not active"
+            );
+
             throw new IllegalStateException(
                     "Account is not active");
         }
 
         //  Check sufficient balance
         if (account.getBalance().compareTo(request.getAmount()) < 0) {
+
+            registerFailureAfterRollback(
+                    request.getTransactionId(),
+                    "WITHDRAWAL",
+                    request.getAmount(),
+                    account.getAccountId(),
+                    null,
+                    "INSUFFICIENT_BALANCE",
+                    "Withdrawal rejected due to insufficient balance"
+            );
+
             throw new IllegalArgumentException(
                     "Insufficient balance");
         }
@@ -122,6 +171,11 @@ public class TransactionService {
         transaction.setSourceAccount(account);
 
         bankTransactionRepository.save(transaction);
+        recordSuccessAudit(
+                transaction,
+                "WITHDRAWAL_SUCCESS",
+                "Withdrawal completed successfully"
+        );
 
         //  Return response
         return new TransactionResponse(
@@ -137,7 +191,17 @@ public class TransactionService {
     @Transactional
     public TransactionResponse transfer(TransferRequest request) {
 
+        System.out.println("DEBUG Transaction ID: "
+                + request.getTransactionId());
 
+        System.out.println("DEBUG Source Account: "
+                + request.getSourceAccountId());
+
+        System.out.println("DEBUG Destination Account: "
+                + request.getDestinationAccountId());
+
+        System.out.println("DEBUG Amount: "
+                + request.getAmount());
 
 
         // Check source and destination are different
@@ -215,6 +279,16 @@ public class TransactionService {
         if (!"ACTIVE".equals(sourceAccount.getStatus()) ||
                 !"ACTIVE".equals(destinationAccount.getStatus())) {
 
+            registerFailureAfterRollback(
+                    request.getTransactionId(),
+                    "TRANSFER",
+                    request.getAmount(),
+                    sourceAccount.getAccountId(),
+                    destinationAccount.getAccountId(),
+                    "ACCOUNT_INACTIVE",
+                    "Transfer rejected because one or both accounts are inactive"
+            );
+
             throw new IllegalStateException(
                     "Both accounts must be active");
         }
@@ -222,6 +296,16 @@ public class TransactionService {
         // 5. Check sufficient balance
         if (sourceAccount.getBalance().compareTo(
                 request.getAmount()) < 0) {
+
+            registerFailureAfterRollback(
+                    request.getTransactionId(),
+                    "TRANSFER",
+                    request.getAmount(),
+                    sourceAccount.getAccountId(),
+                    destinationAccount.getAccountId(),
+                    "INSUFFICIENT_BALANCE",
+                    "Transfer rejected due to insufficient source account balance"
+            );
 
             throw new IllegalArgumentException(
                     "Insufficient balance");
@@ -251,6 +335,11 @@ public class TransactionService {
         transaction.setDestinationAccount(destinationAccount);
 
         bankTransactionRepository.save(transaction);
+        recordSuccessAudit(
+                transaction,
+                "TRANSFER_SUCCESS",
+                "Transfer completed successfully"
+        );
 
         // 8. Return transaction response
         return new TransactionResponse(
@@ -262,6 +351,58 @@ public class TransactionService {
                 destinationAccount.getAccountId(),
                 LocalDateTime.now()
         );
+    }
+    private void registerFailureAfterRollback(
+            String transactionId,
+            String type,
+            BigDecimal amount,
+            Long sourceAccountId,
+            Long destinationAccountId,
+            String errorCategory,
+            String reason) {
+
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+
+                    @Override
+                    public void afterCompletion(int status) {
+
+                        if (status == TransactionSynchronization.STATUS_ROLLED_BACK) {
+                            try {
+                                transactionFailureService.recordFailure(
+                                        transactionId,
+                                        type,
+                                        amount,
+                                        sourceAccountId,
+                                        destinationAccountId,
+                                        errorCategory,
+                                        reason
+                                );
+                            } catch (Exception exception) {
+                                System.err.println(
+                                        "Could not record failed transaction "
+                                                + transactionId + ": "
+                                                + exception.getMessage()
+                                );
+                            }
+                        }
+                    }
+                }
+        );
+    }
+    private void recordSuccessAudit(
+            BankTransaction transaction,
+            String eventType,
+            String details) {
+
+        TransactionAudit audit = new TransactionAudit();
+
+        audit.setTransaction(transaction);
+        audit.setEventType(eventType);
+        audit.setThreadName(Thread.currentThread().getName());
+        audit.setDetails(details);
+
+        transactionAuditRepository.save(audit);
     }
 
 }
