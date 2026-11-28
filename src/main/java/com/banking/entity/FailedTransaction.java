@@ -23,6 +23,12 @@ public class FailedTransaction {
     @Column(name = "reason", nullable = false, length = 500)
     private String reason;
 
+    @Column(name = "http_status", nullable = false)
+    private Integer httpStatus;
+
+    @Column(name = "response_message", nullable = false, length = 500)
+    private String responseMessage;
+
     @Column(name = "failed_at", insertable = false, updatable = false)
     private LocalDateTime failedAt;
 
@@ -57,8 +63,23 @@ public class FailedTransaction {
         this.reason = reason;
     }
 
+    public Integer getHttpStatus() {
+        return httpStatus;
+    }
+
+    public void setHttpStatus(Integer httpStatus) {
+        this.httpStatus = httpStatus;
+    }
+
+    public String getResponseMessage() {
+        return responseMessage;
+    }
+
+    public void setResponseMessage(String responseMessage) {
+        this.responseMessage = responseMessage;
+    }
+
     public LocalDateTime getFailedAt() {
         return failedAt;
     }
 }
-

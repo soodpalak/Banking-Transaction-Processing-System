@@ -4,20 +4,22 @@ package com.banking.service;
 import com.banking.entity.Account;
 import com.banking.entity.BankTransaction;
 import com.banking.entity.FailedTransaction;
+import com.banking.entity.TransactionAudit;
 import com.banking.repository.AccountRepository;
 import com.banking.repository.BankTransactionRepository;
 import com.banking.repository.FailedTransactionRepository;
+import com.banking.repository.TransactionAuditRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import com.banking.entity.TransactionAudit;
-import com.banking.repository.TransactionAuditRepository;
-import java.math.BigDecimal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.math.BigDecimal;
+
 @Service
 public class TransactionFailureService {
+
     private static final Logger logger =
             LoggerFactory.getLogger(TransactionFailureService.class);
 
@@ -25,6 +27,7 @@ public class TransactionFailureService {
     private final BankTransactionRepository bankTransactionRepository;
     private final FailedTransactionRepository failedTransactionRepository;
     private final TransactionAuditRepository transactionAuditRepository;
+
     public TransactionFailureService(
             AccountRepository accountRepository,
             BankTransactionRepository bankTransactionRepository,
@@ -39,21 +42,26 @@ public class TransactionFailureService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordFailure(
-
             String transactionId,
             String type,
             BigDecimal amount,
             Long sourceAccountId,
             Long destinationAccountId,
             String errorCategory,
-            String reason,Long durationMs) {
+            String reason,
+            Integer httpStatus,
+            String responseMessage,
+            Long durationMs) {
+
         logger.info(
-                "Recording failed transaction: transactionId={}, type={}, errorCategory={}, durationMs={}",
+                "Recording failed transaction: transactionId={}, type={}, errorCategory={}, httpStatus={}, durationMs={}",
                 transactionId,
                 type,
                 errorCategory,
+                httpStatus,
                 durationMs
         );
+
         // Do not overwrite an existing transaction.
         if (bankTransactionRepository.existsById(transactionId)) {
             logger.info(
@@ -80,7 +88,6 @@ public class TransactionFailureService {
             transaction.setDestinationAccount(destination);
         }
 
-        // Save the parent transaction first.
         bankTransactionRepository.saveAndFlush(transaction);
 
         FailedTransaction failure = new FailedTransaction();
@@ -91,16 +98,17 @@ public class TransactionFailureService {
         failure.setReason(
                 reason.substring(0, Math.min(reason.length(), 500))
         );
+        failure.setHttpStatus(httpStatus);
+        failure.setResponseMessage(
+                responseMessage.substring(0, Math.min(responseMessage.length(), 500))
+        );
 
         failedTransactionRepository.save(failure);
-        TransactionAudit audit = new TransactionAudit();
 
+        TransactionAudit audit = new TransactionAudit();
         audit.setTransaction(transaction);
         audit.setEventType("TRANSACTION_FAILED");
-        audit.setThreadName(
-                Thread.currentThread().getName()
-        );
-      //  audit.setDurationMs(null);
+        audit.setThreadName(Thread.currentThread().getName());
         audit.setDurationMs(durationMs);
         audit.setDetails(
                 "Category: " + errorCategory +
@@ -108,12 +116,13 @@ public class TransactionFailureService {
         );
 
         transactionAuditRepository.save(audit);
+
         logger.info(
-                "Failed transaction recorded successfully: transactionId={}, errorCategory={}, durationMs={}",
+                "Failed transaction recorded successfully: transactionId={}, errorCategory={}, httpStatus={}, durationMs={}",
                 transactionId,
                 errorCategory,
+                httpStatus,
                 durationMs
         );
     }
 }
-

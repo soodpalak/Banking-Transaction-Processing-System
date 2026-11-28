@@ -1,66 +1,202 @@
+
 package com.banking.service;
+
 import com.banking.dto.DepositRequest;
 import com.banking.dto.WithdrawalRequest;
+import com.banking.dto.TransferRequest;
 import com.banking.dto.TransactionResponse;
+import com.banking.dto.TransactionResult;
+
+import com.banking.entity.Account;
+import com.banking.entity.BankTransaction;
+import com.banking.entity.FailedTransaction;
+import com.banking.entity.TransactionAudit;
+
 import com.banking.exception.DuplicateResourceException;
-import org.springframework.transaction.annotation.Transactional;
+import com.banking.exception.ResourceNotFoundException;
+import com.banking.exception.TransactionReplayException;
+
 import com.banking.repository.AccountRepository;
 import com.banking.repository.BankTransactionRepository;
-import org.springframework.stereotype.Service;
-import com.banking.entity.Account;
-import com.banking.exception.ResourceNotFoundException;
-import com.banking.dto.TransferRequest;
-import java.math.BigDecimal;
-import com.banking.entity.BankTransaction;
-import com.banking.entity.TransactionAudit;
+import com.banking.repository.FailedTransactionRepository;
 import com.banking.repository.TransactionAuditRepository;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import java.time.LocalDateTime;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.annotation.Isolation;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Objects;
+
 @Service
 public class TransactionService {
-    private static final Logger logger = LoggerFactory.getLogger(TransactionService.class);
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(TransactionService.class);
+
     private final AccountRepository accountRepository;
     private final BankTransactionRepository bankTransactionRepository;
+    private final FailedTransactionRepository failedTransactionRepository;
     private final TransactionFailureService transactionFailureService;
     private final TransactionAuditRepository transactionAuditRepository;
+
+    public TransactionService(
+            AccountRepository accountRepository,
+            BankTransactionRepository bankTransactionRepository,
+            FailedTransactionRepository failedTransactionRepository,
+            TransactionFailureService transactionFailureService,
+            TransactionAuditRepository transactionAuditRepository) {
+
+        this.accountRepository = accountRepository;
+        this.bankTransactionRepository = bankTransactionRepository;
+        this.failedTransactionRepository = failedTransactionRepository;
+        this.transactionFailureService = transactionFailureService;
+        this.transactionAuditRepository = transactionAuditRepository;
+    }
+
     private long calculateDuration(long startTimeNanos) {
         return (System.nanoTime() - startTimeNanos) / 1_000_000;
     }
 
-public TransactionService(
-        AccountRepository accountRepository,
-        BankTransactionRepository bankTransactionRepository,
-        TransactionFailureService transactionFailureService,
-        TransactionAuditRepository transactionAuditRepository) {
+    // COMMON IDEMPOTENCY CHECK
 
-    this.accountRepository = accountRepository;
-    this.bankTransactionRepository = bankTransactionRepository;
-    this.transactionFailureService = transactionFailureService;
-    this.transactionAuditRepository = transactionAuditRepository;
-}
+    private TransactionResult checkExistingTransaction(
+            String transactionId,
+            String type,
+            BigDecimal amount,
+            Long sourceAccountId,
+            Long destinationAccountId) {
 
-    @Transactional
-    public TransactionResponse deposit(DepositRequest request) {
+        var existingOptional =
+                bankTransactionRepository.findById(transactionId);
+
+        if (existingOptional.isEmpty()) {
+            return null;
+        }
+
+        BankTransaction existing = existingOptional.get();
+
+        Long existingSourceId =
+                existing.getSourceAccount() == null
+                        ? null
+                        : existing.getSourceAccount().getAccountId();
+
+        Long existingDestinationId =
+                existing.getDestinationAccount() == null
+                        ? null
+                        : existing.getDestinationAccount().getAccountId();
+
+        boolean sameRequest =
+                type.equals(existing.getType())
+                        && existing.getAmount() != null
+                        && existing.getAmount().compareTo(amount) == 0
+                        && Objects.equals(existingSourceId, sourceAccountId)
+                        && Objects.equals(existingDestinationId, destinationAccountId);
+
+        if (!sameRequest) {
+
+            logger.warn(
+                    "Transaction ID reused with different details: transactionId={}",
+                    transactionId
+            );
+
+            throw new DuplicateResourceException(
+                    "Transaction ID already exists with different details"
+            );
+        }
+
+        // Replay the original failure instead of executing again.
+        if ("FAILED".equals(existing.getStatus())) {
+
+            FailedTransaction failure =
+                    failedTransactionRepository
+                            .findByTransaction_TransactionId(transactionId)
+                            .orElseThrow(() ->
+                                    new DuplicateResourceException(
+                                            "This transaction has already failed"
+                                    )
+                            );
+
+            logger.info(
+                    "Failed transaction replayed: transactionId={}, status={}",
+                    transactionId,
+                    failure.getHttpStatus()
+            );
+
+            throw new TransactionReplayException(
+                    failure.getHttpStatus(),
+                    failure.getResponseMessage()
+            );
+        }
+
+        if (!"SUCCESS".equals(existing.getStatus())) {
+            throw new DuplicateResourceException(
+                    "Transaction is already being processed or has an unknown status"
+            );
+        }
+
+        logger.info(
+                "Successful transaction replayed: transactionId={}",
+                transactionId
+        );
+
+        TransactionResponse response = new TransactionResponse(
+                existing.getTransactionId(),
+                existing.getType(),
+                existing.getAmount(),
+                existing.getStatus(),
+                existingSourceId,
+                existingDestinationId,
+                existing.getCreatedAt() == null
+                        ? LocalDateTime.now()
+                        : existing.getCreatedAt()
+        );
+
+        return new TransactionResult(response, false);
+    }
+
+    // DEPOSIT
+
+ //   @Transactional
+ @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TransactionResult deposit(DepositRequest request) {
+
         long startTimeNanos = System.nanoTime();
+
         logger.info(
                 "Deposit started: transactionId={}, accountId={}, amount={}",
                 request.getTransactionId(),
                 request.getAccountId(),
                 request.getAmount()
         );
-        if (bankTransactionRepository.existsById(
-                request.getTransactionId())) {
-            logger.warn(
-                    "Deposit rejected: duplicate transactionId={}",
-                    request.getTransactionId()
-            );
 
-            throw new DuplicateResourceException(
-                    "Transaction ID already exists");
+        if (request.getAmount() == null ||
+                request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Deposit amount must be greater than zero"
+            );
         }
+
+        // Check before acquiring account lock.
+        TransactionResult existingResult = checkExistingTransaction(
+                request.getTransactionId(),
+                "DEPOSIT",
+                request.getAmount(),
+                null,
+                request.getAccountId()
+        );
+
+        if (existingResult != null) {
+            return existingResult;
+        }
+
         Account account = accountRepository
                 .findByIdForUpdate(request.getAccountId())
                 .orElseThrow(() -> {
@@ -72,12 +208,22 @@ public TransactionService(
 
                     return new ResourceNotFoundException("Account not found");
                 });
+
+        // Check again after acquiring the lock.
+        existingResult = checkExistingTransaction(
+                request.getTransactionId(),
+                "DEPOSIT",
+                request.getAmount(),
+                null,
+                request.getAccountId()
+        );
+
+        if (existingResult != null) {
+            return existingResult;
+        }
+
         if (!"ACTIVE".equals(account.getStatus())) {
-            logger.warn(
-                    "Deposit rejected: inactive account, transactionId={}, accountId={}",
-                    request.getTransactionId(),
-                    account.getAccountId()
-            );
+
             registerFailureAfterRollback(
                     request.getTransactionId(),
                     "DEPOSIT",
@@ -85,28 +231,21 @@ public TransactionService(
                     null,
                     account.getAccountId(),
                     "ACCOUNT_INACTIVE",
-                    "Deposit rejected because account is not active",startTimeNanos
+                    "Deposit rejected because account is not active",
+                    409,
+                    "Account is not active",
+                    startTimeNanos
             );
 
-            throw new IllegalStateException(
-                    "Account is not active");
+            throw new IllegalStateException("Account is not active");
         }
-        if (request.getAmount() == null ||
-                request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
-            logger.warn(
-                    "Deposit rejected: invalid amount, transactionId={}",
-                    request.getTransactionId()
-            );
 
-            throw new IllegalArgumentException(
-                    "Deposit amount must be greater than zero");
-        }
-        BigDecimal updatedBalance = account.getBalance()
-                .add(request.getAmount());
+        BigDecimal updatedBalance =
+                account.getBalance().add(request.getAmount());
 
         account.setBalance(updatedBalance);
-
         accountRepository.save(account);
+
         BankTransaction transaction = new BankTransaction();
 
         transaction.setTransactionId(request.getTransactionId());
@@ -115,15 +254,18 @@ public TransactionService(
         transaction.setStatus("SUCCESS");
         transaction.setDestinationAccount(account);
 
-        bankTransactionRepository.save(transaction);
+        // Flush ensures duplicate IDs fail before the transaction commits.
+        bankTransactionRepository.saveAndFlush(transaction);
+
         Long durationMs = calculateDuration(startTimeNanos);
+
         recordSuccessAudit(
                 transaction,
                 "DEPOSIT_SUCCESS",
                 "Deposit completed successfully",
                 durationMs
-
         );
+
         logger.info(
                 "Deposit successful: transactionId={}, accountId={}, amount={}, durationMs={}",
                 transaction.getTransactionId(),
@@ -131,7 +273,8 @@ public TransactionService(
                 transaction.getAmount(),
                 durationMs
         );
-        return new TransactionResponse(
+
+        TransactionResponse response = new TransactionResponse(
                 transaction.getTransactionId(),
                 transaction.getType(),
                 transaction.getAmount(),
@@ -140,42 +283,44 @@ public TransactionService(
                 account.getAccountId(),
                 LocalDateTime.now()
         );
+
+        return new TransactionResult(response, true);
     }
 
+    // WITHDRAWAL
 
-    @Transactional
-    public TransactionResponse withdraw(WithdrawalRequest request) {
+    // @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TransactionResult withdraw(WithdrawalRequest request) {
+
         long startTimeNanos = System.nanoTime();
+
         logger.info(
                 "Withdrawal started: transactionId={}, accountId={}, amount={}",
                 request.getTransactionId(),
                 request.getAccountId(),
                 request.getAmount()
         );
-        // Check duplicate transaction ID
-        if (bankTransactionRepository.existsById(
-                request.getTransactionId())) {
-            logger.warn(
-                    "Withdrawal rejected: duplicate transactionId={}",
-                    request.getTransactionId()
-            );
-            throw new DuplicateResourceException(
-                    "Transaction ID already exists");
-        }
-        // Invalid amount validation
+
         if (request.getAmount() == null ||
                 request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
 
-            logger.warn(
-                    "Withdrawal rejected: invalid amount, transactionId={}",
-                    request.getTransactionId()
-            );
-
             throw new IllegalArgumentException(
-                    "Withdrawal amount must be greater than zero");
+                    "Withdrawal amount must be greater than zero"
+            );
         }
 
-        // Lock and fetch account
+        TransactionResult existingResult = checkExistingTransaction(
+                request.getTransactionId(),
+                "WITHDRAWAL",
+                request.getAmount(),
+                request.getAccountId(),
+                null
+        );
+
+        if (existingResult != null) {
+            return existingResult;
+        }
 
         Account account = accountRepository
                 .findByIdForUpdate(request.getAccountId())
@@ -188,13 +333,21 @@ public TransactionService(
 
                     return new ResourceNotFoundException("Account not found");
                 });
-        //  Check account status
+
+        existingResult = checkExistingTransaction(
+                request.getTransactionId(),
+                "WITHDRAWAL",
+                request.getAmount(),
+                request.getAccountId(),
+                null
+        );
+
+        if (existingResult != null) {
+            return existingResult;
+        }
+
         if (!"ACTIVE".equals(account.getStatus())) {
-            logger.warn(
-                    "Withdrawal rejected: inactive account, transactionId={}, accountId={}",
-                    request.getTransactionId(),
-                    account.getAccountId()
-            );
+
             registerFailureAfterRollback(
                     request.getTransactionId(),
                     "WITHDRAWAL",
@@ -202,20 +355,17 @@ public TransactionService(
                     account.getAccountId(),
                     null,
                     "ACCOUNT_INACTIVE",
-                    "Withdrawal rejected because account is not active", startTimeNanos
+                    "Withdrawal rejected because account is not active",
+                    409,
+                    "Account is not active",
+                    startTimeNanos
             );
 
-            throw new IllegalStateException(
-                    "Account is not active");
+            throw new IllegalStateException("Account is not active");
         }
 
-        //  Check sufficient balance
         if (account.getBalance().compareTo(request.getAmount()) < 0) {
-            logger.warn(
-                    "Withdrawal rejected: insufficient balance, transactionId={}, accountId={}",
-                    request.getTransactionId(),
-                    account.getAccountId()
-            );
+
             registerFailureAfterRollback(
                     request.getTransactionId(),
                     "WITHDRAWAL",
@@ -223,21 +373,21 @@ public TransactionService(
                     account.getAccountId(),
                     null,
                     "INSUFFICIENT_BALANCE",
-                    "Withdrawal rejected due to insufficient balance",startTimeNanos
+                    "Withdrawal rejected due to insufficient balance",
+                    400,
+                    "Insufficient balance",
+                    startTimeNanos
             );
 
-            throw new IllegalArgumentException(
-                    "Insufficient balance");
+            throw new IllegalArgumentException("Insufficient balance");
         }
 
-        //  Deduct withdrawal amount
-        BigDecimal updatedBalance = account.getBalance()
-                .subtract(request.getAmount());
+        BigDecimal updatedBalance =
+                account.getBalance().subtract(request.getAmount());
 
         account.setBalance(updatedBalance);
         accountRepository.save(account);
 
-        // Create transaction record
         BankTransaction transaction = new BankTransaction();
 
         transaction.setTransactionId(request.getTransactionId());
@@ -245,14 +395,18 @@ public TransactionService(
         transaction.setAmount(request.getAmount());
         transaction.setStatus("SUCCESS");
         transaction.setSourceAccount(account);
-        bankTransactionRepository.save(transaction);
+
+        bankTransactionRepository.saveAndFlush(transaction);
+
         Long durationMs = calculateDuration(startTimeNanos);
+
         recordSuccessAudit(
                 transaction,
                 "WITHDRAWAL_SUCCESS",
                 "Withdrawal completed successfully",
                 durationMs
         );
+
         logger.info(
                 "Withdrawal successful: transactionId={}, accountId={}, amount={}, durationMs={}",
                 transaction.getTransactionId(),
@@ -261,8 +415,7 @@ public TransactionService(
                 durationMs
         );
 
-        //  Return response
-        return new TransactionResponse(
+        TransactionResponse response = new TransactionResponse(
                 transaction.getTransactionId(),
                 transaction.getType(),
                 transaction.getAmount(),
@@ -271,10 +424,18 @@ public TransactionService(
                 null,
                 LocalDateTime.now()
         );
+
+        return new TransactionResult(response, true);
     }
-    @Transactional
-    public TransactionResponse transfer(TransferRequest request) {
+
+    // TRANSFER
+
+   // @Transactional
+   @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TransactionResult transfer(TransferRequest request) {
+
         long startTimeNanos = System.nanoTime();
+
         logger.info(
                 "Transfer request received: transactionId={}, sourceAccountId={}, destinationAccountId={}, amount={}",
                 request.getTransactionId(),
@@ -282,137 +443,94 @@ public TransactionService(
                 request.getDestinationAccountId(),
                 request.getAmount()
         );
-        // Validate transfer amount
+
         if (request.getAmount() == null ||
                 request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
 
-            logger.warn(
-                    "Transfer rejected: invalid amount, transactionId={}",
-                    request.getTransactionId()
-            );
-
             throw new IllegalArgumentException(
-                    "Transfer amount must be greater than zero");
+                    "Transfer amount must be greater than zero"
+            );
         }
 
-
-        // Check source and destination are different
-        if (request.getSourceAccountId().equals(
+        if (Objects.equals(
+                request.getSourceAccountId(),
                 request.getDestinationAccountId())) {
-            logger.warn(
-                    "Transfer rejected: source and destination are same, transactionId={}, accountId={}",
-                    request.getTransactionId(),
-                    request.getSourceAccountId()
-            );
+
             throw new IllegalArgumentException(
-                    "Source and destination accounts cannot be same");
+                    "Source and destination accounts cannot be same"
+            );
+        }
+
+        TransactionResult existingResult = checkExistingTransaction(
+                request.getTransactionId(),
+                "TRANSFER",
+                request.getAmount(),
+                request.getSourceAccountId(),
+                request.getDestinationAccountId()
+        );
+
+        if (existingResult != null) {
+            return existingResult;
         }
 
         Account sourceAccount;
         Account destinationAccount;
 
-        //  Lock accounts in ascending ID order
+        // Lock accounts in ascending ID order to reduce deadlocks.
         if (request.getSourceAccountId() <
                 request.getDestinationAccountId()) {
 
             sourceAccount = accountRepository
                     .findByIdForUpdate(request.getSourceAccountId())
+                    .orElseThrow(() ->
+                            new ResourceNotFoundException(
+                                    "Source account not found"
+                            )
+                    );
 
-                    .orElseThrow(() -> {
-                        logger.warn(
-                                "Transfer rejected: source account not found, transactionId={}, accountId={}",
-                                request.getTransactionId(),
-                                request.getSourceAccountId()
-                        );
-                        return new ResourceNotFoundException("Source account not found");
-                    });
             destinationAccount = accountRepository
                     .findByIdForUpdate(request.getDestinationAccountId())
-
-                    .orElseThrow(() -> {
-                        logger.warn(
-                                "Transfer rejected: destination account not found, transactionId={}, accountId={}",
-                                request.getTransactionId(),
-                                request.getDestinationAccountId()
-                        );
-                        return new ResourceNotFoundException("Destination account not found");
-                    });
+                    .orElseThrow(() ->
+                            new ResourceNotFoundException(
+                                    "Destination account not found"
+                            )
+                    );
 
         } else {
 
             destinationAccount = accountRepository
                     .findByIdForUpdate(request.getDestinationAccountId())
-                    .orElseThrow(() -> {
-                        logger.warn(
-                                "Transfer rejected: destination account not found, transactionId={}, accountId={}",
-                                request.getTransactionId(),
-                                request.getDestinationAccountId()
-                        );
-                        return new ResourceNotFoundException("Destination account not found");
-                    });
+                    .orElseThrow(() ->
+                            new ResourceNotFoundException(
+                                    "Destination account not found"
+                            )
+                    );
 
             sourceAccount = accountRepository
                     .findByIdForUpdate(request.getSourceAccountId())
-                    .orElseThrow(() -> {
-                        logger.warn(
-                                "Transfer rejected: source account not found, transactionId={}, accountId={}",
-                                request.getTransactionId(),
-                                request.getSourceAccountId()
-                        );
-                        return new ResourceNotFoundException("Source account not found");
-                    });
+                    .orElseThrow(() ->
+                            new ResourceNotFoundException(
+                                    "Source account not found"
+                            )
+                    );
         }
-        // Check if transaction ID already exists
-        var existingTransaction = bankTransactionRepository.findById(
-                request.getTransactionId()
+
+        // Check again after acquiring both locks.
+        existingResult = checkExistingTransaction(
+                request.getTransactionId(),
+                "TRANSFER",
+                request.getAmount(),
+                request.getSourceAccountId(),
+                request.getDestinationAccountId()
         );
 
-        if (existingTransaction.isPresent()) {
-
-            BankTransaction existing = existingTransaction.get();
-
-            boolean sameRequest =
-                    "TRANSFER".equals(existing.getType()) &&
-                            existing.getAmount().compareTo(request.getAmount()) == 0 &&
-                            existing.getSourceAccount().getAccountId()
-                                    .equals(request.getSourceAccountId()) &&
-                            existing.getDestinationAccount().getAccountId()
-                                    .equals(request.getDestinationAccountId());
-
-            if (sameRequest) {
-                logger.info(
-                        "Duplicate transfer request: returning existing transaction, transactionId={}",
-                        request.getTransactionId()
-                );
-                return new TransactionResponse(
-                        existing.getTransactionId(),
-                        existing.getType(),
-                        existing.getAmount(),
-                        existing.getStatus(),
-                        existing.getSourceAccount().getAccountId(),
-                        existing.getDestinationAccount().getAccountId(),
-                        existing.getCreatedAt()
-                );
-            }
-
-            logger.warn(
-                    "Transfer rejected: transactionId already exists with different details, transactionId={}",
-                    request.getTransactionId()
-            );
-            throw new DuplicateResourceException(
-                    "Transaction ID already exists with different details"
-            );
+        if (existingResult != null) {
+            return existingResult;
         }
 
-        // 4. Check both accounts are ACTIVE
         if (!"ACTIVE".equals(sourceAccount.getStatus()) ||
                 !"ACTIVE".equals(destinationAccount.getStatus())) {
-            logger.warn(
-                    "Transfer rejected: inactive account, transactionId={}, sourceAccountId={}, destinationAccountId={}",
-                    request.getTransactionId(),
-                    sourceAccount.getAccountId(),
-                    destinationAccount.getAccountId()
-            );
+
             registerFailureAfterRollback(
                     request.getTransactionId(),
                     "TRANSFER",
@@ -420,21 +538,19 @@ public TransactionService(
                     sourceAccount.getAccountId(),
                     destinationAccount.getAccountId(),
                     "ACCOUNT_INACTIVE",
-                    "Transfer rejected because one or both accounts are inactive",startTimeNanos
+                    "Transfer rejected because one or both accounts are inactive",
+                    409,
+                    "Both accounts must be active",
+                    startTimeNanos
             );
 
             throw new IllegalStateException(
-                    "Both accounts must be active");
+                    "Both accounts must be active"
+            );
         }
 
-        // 5. Check sufficient balance
         if (sourceAccount.getBalance().compareTo(
                 request.getAmount()) < 0) {
-            logger.warn(
-                    "Transfer rejected: insufficient balance, transactionId={}, sourceAccountId={}",
-                    request.getTransactionId(),
-                    sourceAccount.getAccountId()
-            );
 
             registerFailureAfterRollback(
                     request.getTransactionId(),
@@ -443,14 +559,15 @@ public TransactionService(
                     sourceAccount.getAccountId(),
                     destinationAccount.getAccountId(),
                     "INSUFFICIENT_BALANCE",
-                    "Transfer rejected due to insufficient source account balance",startTimeNanos
+                    "Transfer rejected due to insufficient source account balance",
+                    400,
+                    "Insufficient balance",
+                    startTimeNanos
             );
 
-            throw new IllegalArgumentException(
-                    "Insufficient balance");
+            throw new IllegalArgumentException("Insufficient balance");
         }
 
-        // 6. Update both account balances
         BigDecimal updatedSourceBalance =
                 sourceAccount.getBalance().subtract(request.getAmount());
 
@@ -463,7 +580,6 @@ public TransactionService(
         accountRepository.save(sourceAccount);
         accountRepository.save(destinationAccount);
 
-        // 7. Create transaction record
         BankTransaction transaction = new BankTransaction();
 
         transaction.setTransactionId(request.getTransactionId());
@@ -472,14 +588,18 @@ public TransactionService(
         transaction.setStatus("SUCCESS");
         transaction.setSourceAccount(sourceAccount);
         transaction.setDestinationAccount(destinationAccount);
-        bankTransactionRepository.save(transaction);
+
+        bankTransactionRepository.saveAndFlush(transaction);
+
         Long durationMs = calculateDuration(startTimeNanos);
+
         recordSuccessAudit(
                 transaction,
                 "TRANSFER_SUCCESS",
                 "Transfer completed successfully",
                 durationMs
         );
+
         logger.info(
                 "Transfer successful: transactionId={}, sourceAccountId={}, destinationAccountId={}, amount={}, durationMs={}",
                 transaction.getTransactionId(),
@@ -489,8 +609,7 @@ public TransactionService(
                 durationMs
         );
 
-        // 8. Return transaction response
-        return new TransactionResponse(
+        TransactionResponse response = new TransactionResponse(
                 transaction.getTransactionId(),
                 transaction.getType(),
                 transaction.getAmount(),
@@ -499,7 +618,12 @@ public TransactionService(
                 destinationAccount.getAccountId(),
                 LocalDateTime.now()
         );
+
+        return new TransactionResult(response, true);
     }
+
+    // REGISTER FAILURE AFTER ORIGINAL TRANSACTION ROLLBACK
+
     private void registerFailureAfterRollback(
             String transactionId,
             String type,
@@ -507,7 +631,10 @@ public TransactionService(
             Long sourceAccountId,
             Long destinationAccountId,
             String errorCategory,
-            String reason,long startTimeNanos) {
+            String reason,
+            Integer httpStatus,
+            String responseMessage,
+            long startTimeNanos) {
 
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
@@ -515,7 +642,9 @@ public TransactionService(
                     @Override
                     public void afterCompletion(int status) {
 
-                        if (status == TransactionSynchronization.STATUS_ROLLED_BACK) {
+                        if (status ==
+                                TransactionSynchronization.STATUS_ROLLED_BACK) {
+
                             try {
                                 transactionFailureService.recordFailure(
                                         transactionId,
@@ -524,9 +653,14 @@ public TransactionService(
                                         sourceAccountId,
                                         destinationAccountId,
                                         errorCategory,
-                                        reason, calculateDuration(startTimeNanos)
+                                        reason,
+                                        httpStatus,
+                                        responseMessage,
+                                        calculateDuration(startTimeNanos)
                                 );
+
                             } catch (Exception exception) {
+
                                 logger.error(
                                         "Could not record failed transaction: transactionId={}, errorCategory={}",
                                         transactionId,
@@ -539,6 +673,9 @@ public TransactionService(
                 }
         );
     }
+
+    // RECORD SUCCESS AUDIT
+
     private void recordSuccessAudit(
             BankTransaction transaction,
             String eventType,
@@ -555,5 +692,4 @@ public TransactionService(
 
         transactionAuditRepository.save(audit);
     }
-
 }
