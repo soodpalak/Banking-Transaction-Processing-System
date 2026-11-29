@@ -37,3 +37,24 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+
+tasks.named('test') {
+	useJUnitPlatform {
+		excludeTags 'performance'
+	}
+}
+
+tasks.register('performanceTest', Test) {
+	description = 'Runs banking transaction performance benchmarks'
+	group = 'verification'
+
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+
+	useJUnitPlatform {
+		includeTags 'performance'
+	}
+
+	shouldRunAfter tasks.test
+}
