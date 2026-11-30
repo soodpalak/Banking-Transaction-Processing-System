@@ -1,39 +1,50 @@
+
 package com.banking.service;
+
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+
 import com.banking.dto.AccountRequest;
 import com.banking.dto.AccountResponse;
 import com.banking.entity.Account;
+import com.banking.entity.AccountNumberSequence;
 import com.banking.entity.Customer;
-import com.banking.exception.DuplicateResourceException;
 import com.banking.exception.ResourceNotFoundException;
 import com.banking.repository.AccountRepository;
 import com.banking.repository.CustomerRepository;
+import com.banking.repository.AccountNumberSequenceRepository;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
 import java.util.List;
 
 @Service
 public class AccountService {
+
     private static final Logger logger =
             LoggerFactory.getLogger(AccountService.class);
+
     private final AccountRepository accountRepository;
     private final CustomerRepository customerRepository;
+    private final AccountNumberSequenceRepository sequenceRepository;
+
     @PersistenceContext
     private EntityManager entityManager;
 
     public AccountService(
             AccountRepository accountRepository,
-            CustomerRepository customerRepository) {
+            CustomerRepository customerRepository,
+            AccountNumberSequenceRepository sequenceRepository) {
 
         this.accountRepository = accountRepository;
         this.customerRepository = customerRepository;
+        this.sequenceRepository = sequenceRepository;
     }
 
     @Transactional(readOnly = true)
-
     public List<AccountResponse> getAllAccounts() {
 
         logger.info("Fetching all accounts");
@@ -54,49 +65,44 @@ public class AccountService {
         logger.info("Fetching account: accountId={}", id);
 
         Account account = accountRepository.findById(id)
-                .orElseThrow(() -> {
-                    logger.warn("Account not found: accountId={}", id);
-                    return new ResourceNotFoundException(
-                            "Account not found with ID: " + id);
-                });
-
-        logger.info("Account fetched successfully: accountId={}", id);
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Account not found with ID: " + id));
 
         return convertToResponse(account);
     }
 
     @Transactional
-
     public AccountResponse createAccount(AccountRequest request) {
 
         logger.info("Creating account for customerId={}",
                 request.getCustomerId());
 
-        if (accountRepository.findByAccountNumber(
-                request.getAccountNumber()).isPresent()) {
-
-            logger.warn("Account creation rejected: duplicate account number");
-
-            throw new DuplicateResourceException(
-                    "Account number already exists");
-        }
-
         Customer customer = customerRepository.findById(
                         request.getCustomerId())
-                .orElseThrow(() -> {
-                    logger.warn("Customer not found for account creation: customerId={}",
-                            request.getCustomerId());
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Customer not found with ID: "
+                                + request.getCustomerId()));
 
-                    return new ResourceNotFoundException(
-                            "Customer not found with ID: "
-                                    + request.getCustomerId());
-                });
+        // Lock sequence row to prevent duplicate account numbers
+        AccountNumberSequence sequence = sequenceRepository
+                .findByNameForUpdate("ACCOUNT")
+                .orElseThrow(() -> new IllegalStateException(
+                        "Account number sequence is not initialized"));
+
+        // Generate next sequential account number
+        long nextNumber = sequence.getLastNumber() + 1;
+
+        sequence.setLastNumber(nextNumber);
+        sequenceRepository.save(sequence);
+
+        String generatedAccountNumber = "ACC" + nextNumber;
 
         Account account = new Account();
 
         account.setCustomer(customer);
-        account.setAccountNumber(request.getAccountNumber());
+        account.setAccountNumber(generatedAccountNumber);
         account.setBalance(request.getBalance());
+
         account.setStatus(
                 request.getStatus() == null
                         || request.getStatus().isBlank()
@@ -107,8 +113,10 @@ public class AccountService {
         Account savedAccount = accountRepository.saveAndFlush(account);
         entityManager.refresh(savedAccount);
 
-        logger.info("Account created successfully: accountId={}, customerId={}",
+        logger.info(
+                "Account created successfully: accountId={}, accountNumber={}, customerId={}",
                 savedAccount.getAccountId(),
+                savedAccount.getAccountNumber(),
                 customer.getCustomerId());
 
         return convertToResponse(savedAccount);
@@ -120,10 +128,6 @@ public class AccountService {
         logger.info("Fetching accounts for customerId={}", customerId);
 
         if (!customerRepository.existsById(customerId)) {
-
-            logger.warn("Customer not found while fetching accounts: customerId={}",
-                    customerId);
-
             throw new ResourceNotFoundException(
                     "Customer not found with ID: " + customerId);
         }
@@ -145,11 +149,11 @@ public class AccountService {
         return new AccountResponse(
                 account.getAccountId(),
                 account.getCustomer().getCustomerId(),
+                account.getCustomer().getFullName(),
                 account.getAccountNumber(),
                 account.getBalance(),
                 account.getStatus(),
                 account.getCreatedAt()
         );
     }
-
 }

@@ -9,23 +9,37 @@ import com.banking.exception.DuplicateResourceException;
 import com.banking.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.banking.dto.AccountRequest;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
 public class CustomerService {
+
     private static final Logger logger =
             LoggerFactory.getLogger(CustomerService.class);
-    private final CustomerRepository customerRepository;
 
-    public CustomerService(CustomerRepository customerRepository) {
+    private final CustomerRepository customerRepository;
+    private final AccountService accountService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    public CustomerService(
+            CustomerRepository customerRepository,
+            AccountService accountService) {
         this.customerRepository = customerRepository;
+        this.accountService = accountService;
     }
 
     @Transactional(readOnly = true)
     public List<CustomerResponse> getAllCustomers() {
+
         logger.info("Fetching all customers");
 
         List<CustomerResponse> customers = customerRepository.findAll()
@@ -40,6 +54,7 @@ public class CustomerService {
 
     @Transactional(readOnly = true)
     public CustomerResponse getCustomerById(Long id) {
+
         logger.info("Fetching customer: customerId={}", id);
 
         Customer customer = customerRepository.findById(id)
@@ -53,7 +68,6 @@ public class CustomerService {
 
         return convertToResponse(customer);
     }
-
 
     @Transactional
     public CustomerResponse createCustomer(CustomerRequest request) {
@@ -75,16 +89,26 @@ public class CustomerService {
         customer.setEmail(request.getEmail());
         customer.setPhone(request.getPhone());
 
-        Customer savedCustomer = customerRepository.save(customer);
+        Customer savedCustomer = customerRepository.saveAndFlush(customer);
+        entityManager.refresh(savedCustomer);
 
-        logger.info("Customer created successfully: customerId={}",
-                savedCustomer.getCustomerId());
+        // Create default account with automatically generated account number
+        AccountRequest accountRequest = new AccountRequest();
+        accountRequest.setCustomerId(savedCustomer.getCustomerId());
+        accountRequest.setBalance(BigDecimal.ZERO);
+        accountRequest.setStatus("ACTIVE");
+
+        accountService.createAccount(accountRequest);
+
+        logger.info(
+                "Customer and default account created successfully: customerId={}",
+                savedCustomer.getCustomerId()
+        );
 
         return convertToResponse(savedCustomer);
     }
 
     @Transactional
-
     public CustomerResponse updateCustomer(Long id, CustomerRequest request) {
 
         logger.info("Updating customer: customerId={}", id);
@@ -139,6 +163,7 @@ public class CustomerService {
     }
 
     private CustomerResponse convertToResponse(Customer customer) {
+
         return new CustomerResponse(
                 customer.getCustomerId(),
                 customer.getFullName(),

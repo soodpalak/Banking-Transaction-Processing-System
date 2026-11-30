@@ -6,12 +6,13 @@ import com.banking.dto.WithdrawalRequest;
 import com.banking.dto.TransferRequest;
 import com.banking.dto.TransactionResponse;
 import com.banking.dto.TransactionResult;
-
+import java.util.List;
 import com.banking.entity.Account;
 import com.banking.entity.BankTransaction;
 import com.banking.entity.FailedTransaction;
 import com.banking.entity.TransactionAudit;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import com.banking.exception.DuplicateResourceException;
 import com.banking.exception.ResourceNotFoundException;
 import com.banking.exception.TransactionReplayException;
@@ -63,6 +64,7 @@ public class TransactionService {
     private long calculateDuration(long startTimeNanos) {
         return (System.nanoTime() - startTimeNanos) / 1_000_000;
     }
+
 
     // COMMON IDEMPOTENCY CHECK
 
@@ -691,5 +693,35 @@ public class TransactionService {
         audit.setDetails(details);
 
         transactionAuditRepository.save(audit);
+    }
+    @Transactional(readOnly = true)
+    public Page<TransactionResponse> getSuccessfulTransactions(
+            String type, Pageable pageable) {
+
+        return bankTransactionRepository
+                .findByStatusAndType("SUCCESS", type, pageable)
+                .map(transaction -> {
+                    Account source = transaction.getSourceAccount();
+                    Account destination = transaction.getDestinationAccount();
+
+                    TransactionResponse response = new TransactionResponse(
+                            transaction.getTransactionId(),
+                            transaction.getType(),
+                            transaction.getAmount(),
+                            transaction.getStatus(),
+                            source == null ? null : source.getAccountId(),
+                            destination == null ? null : destination.getAccountId(),
+                            transaction.getCreatedAt()
+                    );
+
+                    response.setAccountDetails(
+                            source == null ? null : source.getAccountNumber(),
+                            destination == null ? null : destination.getAccountNumber(),
+                            source == null ? null : source.getCustomer().getFullName(),
+                            destination == null ? null : destination.getCustomer().getFullName()
+                    );
+
+                    return response;
+                });
     }
 }

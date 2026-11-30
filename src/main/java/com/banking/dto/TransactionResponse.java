@@ -10,8 +10,16 @@ public class TransactionResponse {
     private String type;
     private BigDecimal amount;
     private String status;
+
     private Long sourceAccountId;
     private Long destinationAccountId;
+
+    private String sourceAccountNumber;
+    private String destinationAccountNumber;
+
+    private String sourceCustomerName;
+    private String destinationCustomerName;
+
     private LocalDateTime createdAt;
 
     public TransactionResponse(
@@ -32,32 +40,31 @@ public class TransactionResponse {
         this.createdAt = createdAt;
     }
 
-    public String getTransactionId() {
-        return transactionId;
+    public void setAccountDetails(
+            String sourceAccountNumber,
+            String destinationAccountNumber,
+            String sourceCustomerName,
+            String destinationCustomerName) {
+
+        this.sourceAccountNumber = sourceAccountNumber;
+        this.destinationAccountNumber = destinationAccountNumber;
+        this.sourceCustomerName = sourceCustomerName;
+        this.destinationCustomerName = destinationCustomerName;
     }
 
-    public String getType() {
-        return type;
-    }
+    public String getTransactionId() { return transactionId; }
+    public String getType() { return type; }
+    public BigDecimal getAmount() { return amount; }
+    public String getStatus() { return status; }
 
-    public BigDecimal getAmount() {
-        return amount;
-    }
+    public Long getSourceAccountId() { return sourceAccountId; }
+    public Long getDestinationAccountId() { return destinationAccountId; }
 
-    public String getStatus() {
-        return status;
-    }
+    public String getSourceAccountNumber() { return sourceAccountNumber; }
+    public String getDestinationAccountNumber() { return destinationAccountNumber; }
 
-    public Long getSourceAccountId() {
-        return sourceAccountId;
-    }
+    public String getSourceCustomerName() { return sourceCustomerName; }
+    public String getDestinationCustomerName() { return destinationCustomerName; }
 
-    public Long getDestinationAccountId() {
-        return destinationAccountId;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }
-
