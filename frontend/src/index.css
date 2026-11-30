@@ -1,0 +1,129 @@
+
+:root {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+
+  color: #172b4d;
+  background: #f7f8fc;
+  color-scheme: light;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --primary: #183153;
+  --primary-light: #eaf0f8;
+  --text-primary: #172b4d;
+  --text-secondary: #758197;
+  --border: #e5e7eb;
+  --surface: #ffffff;
+  --page-bg: #f7f8fc;
+  --success: #16a34a;
+  --danger: #dc2626;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-width: 320px;
+  min-height: 100%;
+}
+
+body {
+  font-family: inherit;
+  background: var(--page-bg);
+  color: var(--text-primary);
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  border: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* Recent Transactions Table */
+
+.recent-transactions-panel {
+  margin-top: 24px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.transactions-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 18px;
+}
+
+.transactions-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 950px;
+  text-align: left;
+}
+
+.transactions-table th {
+  padding: 14px 16px;
+  background: var(--page-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.transactions-table td {
+  padding: 15px 16px;
+  color: var(--text-primary);
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.transactions-table tbody tr:hover {
+  background: var(--primary-light);
+}
+
+.transaction-status {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.status-success {
+  color: var(--success);
+  background: rgba(22, 163, 74, 0.10);
+}
+
+.status-failed {
+  color: var(--danger);
+  background: rgba(220, 38, 38, 0.10);
+}
+
+.report-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
