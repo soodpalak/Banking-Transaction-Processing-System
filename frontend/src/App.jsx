@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 
 import "./App.css";
 
@@ -13,10 +13,44 @@ import Reports from "./pages/admin/Reports";
 import Customers from "./pages/admin/Customers";
 import Transactions from "./pages/admin/Transactions";
 import FailedTransactions from "./pages/admin/FailedTransactions";
+import CustomerDashboard from "./pages/customer/CustomerDashboard";
 
+import {
+  clearCredentials,
+  apiRequest,
+} from "./services/api";
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [customer, setCustomer] = useState(null);
+
+  const navigate = useNavigate();
+
+  const handleCustomerLogin = (customerData) => {
+    setCustomer(customerData);
+  };
+
+  const handleAdminLogout = () => {
+    clearCredentials();
+    setIsAuthenticated(false);
+    setCustomer(null);
+    navigate("/login", { replace: true });
+  };
+
+  const handleCustomerLogout = async () => {
+    try {
+      await apiRequest("/api/customers/customer-logout", {
+        method: "POST",
+      });
+    } catch (error) {
+      console.error("Customer logout request failed:", error);
+    } finally {
+      clearCredentials();
+      setCustomer(null);
+      setIsAuthenticated(false);
+      navigate("/login", { replace: true });
+    }
+  };
 
   return (
     <Routes>
@@ -25,8 +59,27 @@ function App() {
         element={
           isAuthenticated ? (
             <Navigate to="/" replace />
+          ) : customer ? (
+            <Navigate to="/customer" replace />
           ) : (
-            <Login onLoginSuccess={() => setIsAuthenticated(true)} />
+            <Login
+              onLoginSuccess={() => setIsAuthenticated(true)}
+              onCustomerLoginSuccess={handleCustomerLogin}
+            />
+          )
+        }
+      />
+
+      <Route
+        path="/customer"
+        element={
+          customer ? (
+            <CustomerDashboard
+              customer={customer}
+              onLogout={handleCustomerLogout}
+            />
+          ) : (
+            <Navigate to="/login" replace />
           )
         }
       />
@@ -39,7 +92,7 @@ function App() {
               <Sidebar />
 
               <main className="main-content">
-                <Topbar />
+                <Topbar onLogout={handleAdminLogout} />
 
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
@@ -51,7 +104,6 @@ function App() {
                     element={<FailedTransactions />}
                   />
                   <Route path="/reports" element={<Reports />} />
-               
                 </Routes>
               </main>
             </div>

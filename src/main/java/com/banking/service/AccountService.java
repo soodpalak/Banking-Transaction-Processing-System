@@ -13,7 +13,7 @@ import com.banking.exception.ResourceNotFoundException;
 import com.banking.repository.AccountRepository;
 import com.banking.repository.CustomerRepository;
 import com.banking.repository.AccountNumberSequenceRepository;
-
+import com.banking.dto.AccountLookupResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.Logger;
@@ -154,6 +154,24 @@ public class AccountService {
                 account.getBalance(),
                 account.getStatus(),
                 account.getCreatedAt()
+        );
+    }
+    @Transactional(readOnly = true)
+    public AccountLookupResponse lookupAccountForCustomer(String accountNumber) {
+
+        Account account = accountRepository.findByAccountNumber(accountNumber.trim())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Recipient account not found"
+                ));
+
+        if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
+            throw new IllegalStateException("Recipient account is not active");
+        }
+
+        return new AccountLookupResponse(
+                account.getAccountId(),
+                account.getAccountNumber(),
+                account.getCustomer().getFullName()
         );
     }
 }

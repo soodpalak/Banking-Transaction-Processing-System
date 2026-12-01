@@ -20,5 +20,15 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     List<Account> findByCustomer_CustomerId(Long customerId);
     long countByStatus(String status);
+
+    Optional<Account> findByAccountNumberAndCustomer_FullNameIgnoreCase(
+            String accountNumber,
+            String fullName
+    );
+    Optional<Account> findByAccountIdAndCustomer_CustomerId(
+            Long accountId,
+            Long customerId
+    );
+
 }
 

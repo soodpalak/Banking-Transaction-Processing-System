@@ -14,7 +14,8 @@ import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.banking.dto.AccountRequest;
-
+import com.banking.repository.AccountRepository;
+import com.banking.entity.Account;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -26,17 +27,43 @@ public class CustomerService {
 
     private final CustomerRepository customerRepository;
     private final AccountService accountService;
-
+    private final AccountRepository accountRepository;
     @PersistenceContext
     private EntityManager entityManager;
 
     public CustomerService(
             CustomerRepository customerRepository,
-            AccountService accountService) {
+            AccountService accountService,
+            AccountRepository accountRepository) {
+
         this.customerRepository = customerRepository;
         this.accountService = accountService;
+        this.accountRepository = accountRepository;
     }
+    @Transactional(readOnly = true)
+    public CustomerResponse customerLogin(String fullName, String accountNumber) {
 
+        logger.info("Customer login attempt");
+
+        Account account = accountRepository
+                .findByAccountNumberAndCustomer_FullNameIgnoreCase(
+                        accountNumber.trim(),
+                        fullName.trim()
+                )
+                .orElseThrow(() -> {
+                    logger.warn("Customer login failed: invalid details");
+                    return new ResourceNotFoundException(
+                            "Invalid customer name or account number"
+                    );
+                });
+
+        logger.info(
+                "Customer login successful: customerId={}",
+                account.getCustomer().getCustomerId()
+        );
+
+        return convertToResponse(account.getCustomer());
+    }
     @Transactional(readOnly = true)
     public List<CustomerResponse> getAllCustomers() {
 

@@ -6,9 +6,10 @@ import com.banking.service.AccountService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-
+import jakarta.servlet.http.HttpSession;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
-
+import com.banking.dto.AccountLookupResponse;
 @RestController
 @RequestMapping("/api/accounts")
 public class AccountController {
@@ -41,5 +42,35 @@ public class AccountController {
     public List<AccountResponse> getAccountsByCustomerId(
             @PathVariable Long customerId) {
         return accountService.getAccountsByCustomerId(customerId);
+    }
+    @GetMapping("/my-accounts")
+    public List<AccountResponse> getMyAccounts(HttpSession session) {
+
+        Long customerId = (Long) session.getAttribute("CUSTOMER_ID");
+
+        if (customerId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Customer login required"
+            );
+        }
+
+        return accountService.getAccountsByCustomerId(customerId);
+    }
+    @GetMapping("/lookup/{accountNumber}")
+    public AccountLookupResponse lookupAccount(
+            @PathVariable String accountNumber,
+            HttpSession session) {
+
+        Long customerId = (Long) session.getAttribute("CUSTOMER_ID");
+
+        if (customerId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Customer login required"
+            );
+        }
+
+        return accountService.lookupAccountForCustomer(accountNumber);
     }
 }

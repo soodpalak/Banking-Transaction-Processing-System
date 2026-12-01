@@ -2,29 +2,45 @@
 const API_BASE_URL = "http://localhost:8080";
 
 let authorizationHeader = null;
+let customerSessionActive = false;
 
-// Login credentials ko sirf app ki memory mein rakhenge
+// Admin authentication
 export function setCredentials(username, password) {
   authorizationHeader = `Basic ${btoa(`${username}:${password}`)}`;
+  customerSessionActive = false;
 }
 
+// Customer session authentication
+export function setCustomerSession() {
+  authorizationHeader = null;
+  customerSessionActive = true;
+}
+
+// Clear authentication
 export function clearCredentials() {
   authorizationHeader = null;
+  customerSessionActive = false;
 }
 
-// Common function for all backend API requests
+// Common API request function
 export async function apiRequest(endpoint, options = {}) {
-  if (!authorizationHeader) {
+  if (!authorizationHeader && !customerSessionActive) {
     throw new Error("Please log in first.");
+  }
+
+  const headers = {
+    "Content-Type": "application/json",
+    ...options.headers,
+  };
+
+  if (authorizationHeader) {
+    headers.Authorization = authorizationHeader;
   }
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-      Authorization: authorizationHeader,
-    },
+    credentials: "include",
+    headers,
   });
 
   if (response.status === 204) {

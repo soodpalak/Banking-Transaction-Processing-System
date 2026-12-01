@@ -163,6 +163,56 @@ public class TransactionService {
         return new TransactionResult(response, false);
     }
 
+    // CUSTOMER ACCOUNT OWNERSHIP VALIDATION
+
+    private void validateCustomerAccount(Long accountId, Long customerId) {
+
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Account not found"
+                ));
+
+        if (!account.getCustomer().getCustomerId().equals(customerId)) {
+            throw new ResourceNotFoundException(
+                    "Account not found"
+            );
+        }
+    }
+
+    // CUSTOMER DEPOSIT
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TransactionResult depositForCustomer(
+            DepositRequest request, Long customerId) {
+
+        validateCustomerAccount(request.getAccountId(), customerId);
+
+        return deposit(request);
+    }
+
+    // CUSTOMER WITHDRAWAL
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TransactionResult withdrawForCustomer(
+            WithdrawalRequest request, Long customerId) {
+
+        validateCustomerAccount(request.getAccountId(), customerId);
+
+        return withdraw(request);
+    }
+
+    // CUSTOMER TRANSFER
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TransactionResult transferForCustomer(
+            TransferRequest request, Long customerId) {
+
+        validateCustomerAccount(request.getSourceAccountId(), customerId);
+
+        return transfer(request);
+    }
+
+
     // DEPOSIT
 
  //   @Transactional
@@ -694,6 +744,41 @@ public class TransactionService {
 
         transactionAuditRepository.save(audit);
     }
+
+    // CUSTOMER TRANSACTION HISTORY
+
+    @Transactional(readOnly = true)
+    public Page<TransactionResponse> getCustomerTransactions(
+            Long customerId, Pageable pageable) {
+
+        return bankTransactionRepository
+                .findCustomerTransactions(customerId, pageable)
+                .map(transaction -> {
+
+                    Account source = transaction.getSourceAccount();
+                    Account destination = transaction.getDestinationAccount();
+
+                    TransactionResponse response = new TransactionResponse(
+                            transaction.getTransactionId(),
+                            transaction.getType(),
+                            transaction.getAmount(),
+                            transaction.getStatus(),
+                            source == null ? null : source.getAccountId(),
+                            destination == null ? null : destination.getAccountId(),
+                            transaction.getCreatedAt()
+                    );
+
+                    response.setAccountDetails(
+                            source == null ? null : source.getAccountNumber(),
+                            destination == null ? null : destination.getAccountNumber(),
+                            source == null ? null : source.getCustomer().getFullName(),
+                            destination == null ? null : destination.getCustomer().getFullName()
+                    );
+
+                    return response;
+                });
+    }
+
     @Transactional(readOnly = true)
     public Page<TransactionResponse> getSuccessfulTransactions(
             String type, Pageable pageable) {
