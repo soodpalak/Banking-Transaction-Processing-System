@@ -137,7 +137,7 @@ public class SecurityConfig {
                         .anyRequest().permitAll()
                 )
 
-                // Admin ke liye Basic Auth, but browser popup nahi
+
                 .httpBasic(basic -> basic
                         .authenticationEntryPoint((request, response, exception) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

@@ -1,568 +1,873 @@
 
 package com.banking;
-
+import com.banking.dto.DepositRequest;
+import com.banking.dto.TransferRequest;
+import com.banking.dto.WithdrawalRequest;
+import com.banking.service.TransactionService;
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Base64;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
-import java.util.concurrent.CompletionService;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-                "spring.jpa.show-sql=false",
-                "logging.level.root=WARN",
-                "logging.level.com.banking=WARN",
-                "logging.level.org.hibernate.SQL=WARN"
-        }
-)
+@SpringBootTest(properties = {
+        "logging.level.com.banking=WARN",
+        "spring.jpa.show-sql=false"
+})
 @Tag("performance")
 class BankingPerformanceBenchmark {
 
-    private static final long ACCOUNT_A_ID = 18L;
-    private static final long ACCOUNT_B_ID = 19L;
-
-    private static final String ACCOUNT_A_NUMBER = "PERF_ACCOUNT_001";
-    private static final String ACCOUNT_B_NUMBER = "PERF_ACCOUNT_002";
-
-    private static final BigDecimal INITIAL_A =
-            new BigDecimal("5000000.00");
-
-    private static final BigDecimal INITIAL_B =
-            new BigDecimal("1000000.00");
-
-    private static final BigDecimal EXPECTED_A =
-            new BigDecimal("4000000.00");
-
-    private static final BigDecimal EXPECTED_B =
-            new BigDecimal("2000000.00");
-
-    private static final int TOTAL_REQUESTS = 50_000;
-
-    private static final int DEPOSIT_COUNT = 20_000;
-    private static final int WITHDRAWAL_COUNT = 20_000;
-    private static final int TRANSFER_COUNT = 10_000;
-
-    private static final int PROGRESS_INTERVAL = 1_000;
-
-    private static final HttpClient HTTP_CLIENT =
-            HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(20))
-                    .build();
-
-    @LocalServerPort
-    private int port;
+    @Autowired
+    private TransactionService transactionService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @Value("${app.security.username}")
-    private String username;
+    @Autowired
+    private DataSource dataSource;
 
-    @Value("${app.security.password}")
-    private String password;
+    private static final int[] WORKER_COUNTS = {1, 5, 10, 20};
 
-    record BenchmarkRequest(String endpoint, String body) {
-    }
+    private static final int CUSTOMER_COUNT = 5;
+    private static final int ACCOUNTS_PER_CUSTOMER = 20;
+    private static final int TOTAL_ACCOUNTS =
+            CUSTOMER_COUNT * ACCOUNTS_PER_CUSTOMER;
 
-    record BenchmarkResponse(int statusCode, String message) {
-    }
+    private static final int DEPOSITS = 20_000;
+    private static final int WITHDRAWALS = 20_000;
+    private static final int TRANSFERS = 10_000;
+    private static final int TOTAL_TRANSACTIONS =
+            DEPOSITS + WITHDRAWALS + TRANSFERS;
+
+    private static final BigDecimal AMOUNT =
+            new BigDecimal("100.00");
+
+    private static final BigDecimal INITIAL_BALANCE =
+            new BigDecimal("1000000.00");
 
     @Test
-    void benchmarkWithDifferentWorkerThreads() throws Exception {
+    void runPerformanceBenchmark() {
 
-        int[] workerCounts = {1};
-      //  int[] workerCounts = {5};
-     //   int[] workerCounts = {10};
-      //  int[] workerCounts = {20};
+        System.out.println("\n");
+        System.out.println("==================================================");
+        System.out.println("       BANKING PERFORMANCE TEST");
+        System.out.println("==================================================");
 
-        System.out.println("\n======================================");
-        System.out.println(" BANKING PERFORMANCE BENCHMARK");
-        System.out.println(" Total transactions per run: " + TOTAL_REQUESTS);
-        System.out.println("======================================\n");
+        // Prepare the dedicated benchmark accounts only once.
+        List<Long> accountIds = prepareBenchmarkAccounts();
 
-        for (int workerCount : workerCounts) {
+        // Generate one fixed workload for all worker configurations.
+        List<BenchmarkOperation> workload = createWorkload();
 
-            System.out.println("\n--------------------------------------");
-            System.out.println("Starting benchmark with "
-                    + workerCount + " worker thread(s)");
-            System.out.println("--------------------------------------");
+        String runId = String.valueOf(System.currentTimeMillis());
 
-            resetPerformanceAccounts();
+        System.out.println("Total accounts      : " + accountIds.size());
+        System.out.println("Total transactions  : " + workload.size());
+        System.out.println("Deposits            : " + DEPOSITS);
+        System.out.println("Withdrawals         : " + WITHDRAWALS);
+        System.out.println("Transfers           : " + TRANSFERS);
+        System.out.println("Worker configurations: 1, 5, 10, 20");
 
-            String runId = UUID.randomUUID()
-                    .toString()
-                    .substring(0, 8);
+        HikariDataSource hikariDataSource;
+
+        try {
+            hikariDataSource =
+                    dataSource.unwrap(HikariDataSource.class);
+        } catch (Exception exception) {
+            throw new IllegalStateException(
+                    "Could not access Hikari connection pool metrics",
+                    exception
+            );
+        }
+
+        List<RunMetrics> allResults = new ArrayList<>();
+
+        // Run the exact same workload with each worker count.
+        for (int workers : WORKER_COUNTS) {
+
+            System.out.println("\n");
+            System.out.println("--------------------------------------------");
+            System.out.println("Starting benchmark with " + workers + " workers");
+            System.out.println("--------------------------------------------");
+
+            // Reset only the dedicated PERF_BENCH accounts.
+            resetBenchmarkAccounts();
 
             String transactionPrefix =
-                    "PERF_" + workerCount + "_" + runId + "_";
+                    "PB_" + runId + "_" + workers + "_";
 
-            List<BenchmarkRequest> requests =
-                    createWorkload(workerCount, runId);
-
-            long startTime = System.currentTimeMillis();
-
-            int[] resultCounts =
-                    executeBenchmark(requests, workerCount);
-
-            long endTime = System.currentTimeMillis();
-
-            long durationMs = endTime - startTime;
-
-            int created = resultCounts[0];
-            int replayed = resultCounts[1];
-            int failed = resultCounts[2];
-
-            long databaseTransactions =
-                    countTransactions(transactionPrefix);
-
-            long successfulTransactions =
-                    countSuccessfulTransactions(transactionPrefix);
-
-            BigDecimal finalBalanceA = getBalance(ACCOUNT_A_ID);
-            BigDecimal finalBalanceB = getBalance(ACCOUNT_B_ID);
-
-            double seconds = durationMs / 1000.0;
-
-            double transactionsPerSecond =
-                    seconds > 0
-                            ? TOTAL_REQUESTS / seconds
-                            : 0;
-
-            System.out.println("\n========== BENCHMARK RESULT ==========");
-            System.out.println("Worker threads       : " + workerCount);
-            System.out.println("Total requests       : " + TOTAL_REQUESTS);
-            System.out.println("HTTP 201 responses   : " + created);
-            System.out.println("HTTP 200 responses   : " + replayed);
-            System.out.println("Failed requests      : " + failed);
-            System.out.println("Database transactions: " + databaseTransactions);
-            System.out.println("Successful in DB     : " + successfulTransactions);
-            System.out.println("Execution time       : " + seconds + " seconds");
-            System.out.println("Throughput            : "
-                    + String.format(Locale.ROOT, "%.2f", transactionsPerSecond)
-                    + " transactions/second");
-            System.out.println("Account A balance    : " + finalBalanceA);
-            System.out.println("Account B balance    : " + finalBalanceB);
-            System.out.println("======================================\n");
-
-            assertEquals(0, failed,
-                    "Some HTTP requests failed for " + workerCount + " threads");
-
-            assertEquals(TOTAL_REQUESTS, databaseTransactions,
-                    "Database transaction count mismatch");
-
-            assertEquals(TOTAL_REQUESTS, successfulTransactions,
-                    "Not all transactions were successful");
-
-            assertEquals(
-                    TOTAL_REQUESTS,
-                    created + replayed,
-                    "Every request must receive a successful HTTP response"
+            RunMetrics result = executeBenchmark(
+                    workers,
+                    workload,
+                    accountIds,
+                    transactionPrefix,
+                    hikariDataSource
             );
 
-            assertEquals(EXPECTED_A, finalBalanceA,
-                    "Account A final balance mismatch");
+            allResults.add(result);
 
-            assertEquals(EXPECTED_B, finalBalanceB,
-                    "Account B final balance mismatch");
-
-            System.out.println("Benchmark with " + workerCount
-                    + " threads completed successfully.");
+            printRunResult(result);
         }
 
-        System.out.println("\nALL PERFORMANCE BENCHMARKS COMPLETED.");
-    }
+        printComparisonTable(allResults);
 
-    private void resetPerformanceAccounts() {
+        System.out.println("\n");
+        System.out.println("========== DIMINISHING RETURNS ANALYSIS ==========");
+        System.out.println(
+                "1. Database locks: Concurrent transactions may wait "
+                        + "for the same account rows."
+        );
+        System.out.println(
+                "2. Connection pool: More workers may wait when all "
+                        + "database connections are occupied."
+        );
+        System.out.println(
+                "3. I/O: Database reads, writes, indexes and transaction "
+                        + "commits can become bottlenecks."
+        );
+        System.out.println(
+                "4. Contention: Concurrent updates to shared accounts "
+                        + "can increase waiting time."
+        );
+        System.out.println(
+                "5. Coordination overhead: Thread scheduling and "
+                        + "synchronization also consume time."
+        );
+        System.out.println(
+                "Compare TPS and latency across worker counts to identify "
+                        + "where additional workers stop helping."
+        );
+        System.out.println("==================================================");
 
-        int updatedA = jdbcTemplate.update(
-                """
-                UPDATE account
-                SET balance = ?, status = 'ACTIVE'
-                WHERE account_id = ? AND account_number = ?
-                """,
-                INITIAL_A,
-                ACCOUNT_A_ID,
-                ACCOUNT_A_NUMBER
+        boolean allPassed = allResults.stream().allMatch(
+                result ->
+                        result.successful == TOTAL_TRANSACTIONS
+                                && result.failed == 0
+                                && result.actualBalance.compareTo(
+                                result.expectedBalance
+                        ) == 0
         );
 
-        int updatedB = jdbcTemplate.update(
-                """
-                UPDATE account
-                SET balance = ?, status = 'ACTIVE'
-                WHERE account_id = ? AND account_number = ?
-                """,
-                INITIAL_B,
-                ACCOUNT_B_ID,
-                ACCOUNT_B_NUMBER
-        );
-
-        assertEquals(1, updatedA,
-                "Performance account A was not found");
-
-        assertEquals(1, updatedB,
-                "Performance account B was not found");
-
-        System.out.println("Performance accounts reset successfully.");
-    }
-
-    private List<BenchmarkRequest> createWorkload(
-            int workerCount,
-            String runId) {
-
-        List<BenchmarkRequest> requests =
-                new ArrayList<>(TOTAL_REQUESTS);
-
-        String prefix =
-                "PERF_" + workerCount + "_" + runId + "_";
-
-        for (int i = 1; i <= DEPOSIT_COUNT; i++) {
-
-            String id = prefix
-                    + "D"
-                    + String.format(Locale.ROOT, "%05d", i);
-
-            requests.add(new BenchmarkRequest(
-                    "/api/transactions/deposit",
-                    """
-                    {
-                      "transactionId": "%s",
-                      "accountId": %d,
-                      "amount": 100
-                    }
-                    """.formatted(id, ACCOUNT_A_ID)
-            ));
-
-            String withdrawalId = prefix
-                    + "W"
-                    + String.format(Locale.ROOT, "%05d", i);
-
-            requests.add(new BenchmarkRequest(
-                    "/api/transactions/withdraw",
-                    """
-                    {
-                      "transactionId": "%s",
-                      "accountId": %d,
-                      "amount": 100
-                    }
-                    """.formatted(withdrawalId, ACCOUNT_A_ID)
-            ));
-
-            if (i <= TRANSFER_COUNT) {
-
-                String transferId = prefix
-                        + "T"
-                        + String.format(Locale.ROOT, "%05d", i);
-
-                requests.add(new BenchmarkRequest(
-                        "/api/transactions/transfer",
-                        """
-                        {
-                          "transactionId": "%s",
-                          "sourceAccountId": %d,
-                          "destinationAccountId": %d,
-                          "amount": 100
-                        }
-                        """.formatted(
-                                transferId,
-                                ACCOUNT_A_ID,
-                                ACCOUNT_B_ID
-                        )
-                ));
-            }
+        if (!allPassed) {
+            throw new AssertionError(
+                    "One or more benchmark runs failed verification. "
+                            + "Check the results above."
+            );
         }
-
-        assertEquals(TOTAL_REQUESTS, requests.size());
-
-        return requests;
     }
 
-    private int[] executeBenchmark(
-            List<BenchmarkRequest> requests,
-            int workerCount) throws Exception {
+    private RunMetrics executeBenchmark(
+            int workers,
+            List<BenchmarkOperation> workload,
+            List<Long> accountIds,
+            String transactionPrefix,
+            HikariDataSource hikariDataSource) {
 
         ExecutorService executor =
-                Executors.newFixedThreadPool(workerCount);
+                Executors.newFixedThreadPool(workers);
 
-        CompletionService<BenchmarkResponse> completionService =
+        ExecutorCompletionService<OperationResult> completionService =
                 new ExecutorCompletionService<>(executor);
 
-        int created = 0;
-        int replayed = 0;
-        int failed = 0;
+        HikariPoolMXBean poolBean =
+                hikariDataSource.getHikariPoolMXBean();
 
-        List<String> errors = new ArrayList<>();
+        AtomicBoolean sampling = new AtomicBoolean(true);
+        AtomicInteger peakActiveConnections = new AtomicInteger(0);
+        AtomicInteger peakWaitingThreads = new AtomicInteger(0);
 
-        int nextRequest = 0;
-        int completed = 0;
+        Thread poolMonitor = new Thread(() -> {
+            while (sampling.get()) {
 
-        int maxInFlight = workerCount * 2;
+                if (poolBean != null) {
+                    peakActiveConnections.accumulateAndGet(
+                            poolBean.getActiveConnections(),
+                            Math::max
+                    );
 
-        long startTime = System.currentTimeMillis();
+                    peakWaitingThreads.accumulateAndGet(
+                            poolBean.getThreadsAwaitingConnection(),
+                            Math::max
+                    );
+                }
+
+                try {
+                    Thread.sleep(10);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        });
+
+        poolMonitor.setDaemon(true);
+
+        long totalLatency = 0;
+        List<Long> latencies = new ArrayList<>(workload.size());
+
+        int taskFailures = 0;
+
+        long startTime = System.nanoTime();
 
         try {
 
-            // Initially submit only a limited number of requests.
-            while (nextRequest < requests.size()
-                    && nextRequest < maxInFlight) {
+            poolMonitor.start();
 
-                submitRequest(
-                        completionService,
-                        requests.get(nextRequest)
-                );
+            // Submit the same 50,000 operations for every worker count.
+            for (BenchmarkOperation operation : workload) {
 
-                nextRequest++;
-            }
+                completionService.submit(() -> {
 
-            while (completed < requests.size()) {
+                    long operationStart = System.nanoTime();
 
-                Future<BenchmarkResponse> future =
-                        completionService.take();
+                    try {
+                        executeOperation(
+                                operation,
+                                accountIds,
+                                transactionPrefix
+                        );
 
-                BenchmarkResponse response = future.get();
+                        return new OperationResult(
+                                true,
+                                System.nanoTime() - operationStart
+                        );
 
-                completed++;
+                    } catch (Exception exception) {
 
-                if (response.statusCode() == 201) {
-                    created++;
-                } else if (response.statusCode() == 200) {
-                    replayed++;
-                } else {
-                    failed++;
-
-                    if (errors.size() < 10) {
-                        errors.add(
-                                "HTTP " + response.statusCode()
-                                        + ": " + response.message()
+                        return new OperationResult(
+                                false,
+                                System.nanoTime() - operationStart
                         );
                     }
+                });
+            }
+
+            // Wait for every submitted operation to finish.
+            for (int i = 0; i < workload.size(); i++) {
+
+                OperationResult operationResult =
+                        completionService.take().get();
+
+                latencies.add(operationResult.durationNanos);
+                totalLatency += operationResult.durationNanos;
+
+                if (!operationResult.success) {
+                    taskFailures++;
                 }
 
-                // Submit another request when one finishes.
-                if (nextRequest < requests.size()) {
-
-                    submitRequest(
-                            completionService,
-                            requests.get(nextRequest)
-                    );
-
-                    nextRequest++;
-                }
-
-                if (completed % PROGRESS_INTERVAL == 0
-                        || completed == requests.size()) {
-
-                    double elapsed =
-                            (System.currentTimeMillis() - startTime)
-                                    / 1000.0;
-
-                    System.out.printf(
-                            Locale.ROOT,
-                            "Progress: %d / %d | Elapsed: %.1f seconds%n",
-                            completed,
-                            requests.size(),
-                            elapsed
+                if ((i + 1) % 10_000 == 0) {
+                    System.out.println(
+                            "Completed: " + (i + 1) + " / "
+                                    + TOTAL_TRANSACTIONS
                     );
                 }
             }
+
+        } catch (Exception exception) {
+
+            throw new IllegalStateException(
+                    "Benchmark execution interrupted",
+                    exception
+            );
 
         } finally {
 
-            executor.shutdownNow();
-        }
+            sampling.set(false);
+            poolMonitor.interrupt();
 
-        if (!errors.isEmpty()) {
-            System.out.println("\nFirst request errors:");
-
-            for (String error : errors) {
-                System.out.println(error);
-            }
-        }
-
-        return new int[]{created, replayed, failed};
-    }
-
-    private void submitRequest(
-            CompletionService<BenchmarkResponse> completionService,
-            BenchmarkRequest request) {
-
-        completionService.submit(
-                () -> sendRequest(request)
-        );
-    }
-
-
-    private BenchmarkResponse sendRequest(
-            BenchmarkRequest request) {
-
-        String credentials = username + ":" + password;
-
-        String encodedCredentials =
-                Base64.getEncoder().encodeToString(
-                        credentials.getBytes(StandardCharsets.UTF_8)
-                );
-
-        HttpRequest httpRequest =
-                HttpRequest.newBuilder()
-                        .uri(URI.create(
-                                "http://localhost:"
-                                        + port
-                                        + request.endpoint()
-                        ))
-                        .timeout(Duration.ofMinutes(3))
-                        .header(
-                                "Authorization",
-                                "Basic " + encodedCredentials
-                        )
-                        .header(
-                                "Content-Type",
-                                "application/json"
-                        )
-                        .POST(
-                                HttpRequest.BodyPublishers.ofString(
-                                        request.body()
-                                )
-                        )
-                        .build();
-
-        int maxAttempts = 3;
-
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            executor.shutdown();
 
             try {
-
-                HttpResponse<String> response =
-                        HTTP_CLIENT.send(
-                                httpRequest,
-                                HttpResponse.BodyHandlers.ofString()
-                        );
-
-                return new BenchmarkResponse(
-                        response.statusCode(),
-                        response.body()
+                executor.awaitTermination(
+                        5,
+                        java.util.concurrent.TimeUnit.MINUTES
                 );
-
-            } catch (java.net.http.HttpTimeoutException exception) {
-
-                if (attempt == maxAttempts) {
-                    return new BenchmarkResponse(
-                            -1,
-                            "Timeout after " + maxAttempts + " attempts: "
-                                    + exception.getMessage()
-                    );
-                }
-
-                System.out.println(
-                        "Request timed out. Retrying same transaction ID. Attempt: "
-                                + (attempt + 1)
-                );
-
-            } catch (java.io.IOException exception) {
-
-                if (attempt == maxAttempts) {
-                    return new BenchmarkResponse(
-                            -1,
-                            "Request failed after " + maxAttempts + " attempts: "
-                                    + exception.getMessage()
-                    );
-                }
-
-                System.out.println(
-                        "Network error. Retrying. Attempt: "
-                                + (attempt + 1)
-                );
-
             } catch (InterruptedException exception) {
-
                 Thread.currentThread().interrupt();
-
-                return new BenchmarkResponse(
-                        -1,
-                        "Request interrupted: " + exception.getMessage()
-                );
             }
+        }
 
-            try {
-                Thread.sleep(300);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
+        long endTime = System.nanoTime();
 
-                return new BenchmarkResponse(
-                        -1,
-                        "Retry interrupted: " + exception.getMessage()
+        double totalSeconds =
+                (endTime - startTime) / 1_000_000_000.0;
+
+        Collections.sort(latencies);
+
+        double averageLatencyMs =
+                latencies.isEmpty()
+                        ? 0
+                        : (totalLatency / (double) latencies.size())
+                        / 1_000_000.0;
+
+        double p95LatencyMs =
+                percentile(latencies, 95);
+
+        double p99LatencyMs =
+                percentile(latencies, 99);
+
+        String sqlPrefix = transactionPrefix + "%";
+
+        Integer successful = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM `TRANSACTION` "
+                        + "WHERE transaction_id LIKE ? "
+                        + "AND status = 'SUCCESS'",
+                Integer.class,
+                sqlPrefix
+        );
+
+        Integer failed = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM `TRANSACTION` "
+                        + "WHERE transaction_id LIKE ? "
+                        + "AND status = 'FAILED'",
+                Integer.class,
+                sqlPrefix
+        );
+
+        if (successful == null) {
+            successful = 0;
+        }
+
+        if (failed == null) {
+            failed = 0;
+        }
+
+        BigDecimal actualBalance = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(SUM(balance), 0) "
+                        + "FROM ACCOUNT "
+                        + "WHERE account_number LIKE 'PERF_BENCH_%'",
+                BigDecimal.class
+        );
+
+        BigDecimal expectedBalance =
+                INITIAL_BALANCE.multiply(
+                        BigDecimal.valueOf(TOTAL_ACCOUNTS)
+                );
+
+        double tps =
+                totalSeconds > 0
+                        ? successful / totalSeconds
+                        : 0;
+
+        return new RunMetrics(
+                workers,
+                totalSeconds,
+                successful,
+                failed,
+                taskFailures,
+                tps,
+                averageLatencyMs,
+                p95LatencyMs,
+                p99LatencyMs,
+                peakActiveConnections.get(),
+                peakWaitingThreads.get(),
+                hikariDataSource.getMaximumPoolSize(),
+                actualBalance,
+                expectedBalance
+        );
+    }
+
+    private void executeOperation(
+            BenchmarkOperation operation,
+            List<Long> accountIds,
+            String transactionPrefix) {
+
+        long sourceAccountId =
+                accountIds.get(operation.sourceIndex);
+
+        String transactionId =
+                transactionPrefix
+                        + operation.type
+                        + "_"
+                        + operation.sequence;
+
+        if (operation.type == 'D') {
+
+            DepositRequest request = new DepositRequest();
+
+            request.setTransactionId(transactionId);
+            request.setAccountId(sourceAccountId);
+            request.setAmount(AMOUNT);
+
+            transactionService.deposit(request);
+
+        } else if (operation.type == 'W') {
+
+            WithdrawalRequest request = new WithdrawalRequest();
+
+            request.setTransactionId(transactionId);
+            request.setAccountId(sourceAccountId);
+            request.setAmount(AMOUNT);
+
+            transactionService.withdraw(request);
+
+        } else {
+
+            long destinationAccountId =
+                    accountIds.get(operation.destinationIndex);
+
+            TransferRequest request = new TransferRequest();
+
+            request.setTransactionId(transactionId);
+            request.setSourceAccountId(sourceAccountId);
+            request.setDestinationAccountId(destinationAccountId);
+            request.setAmount(AMOUNT);
+
+            transactionService.transfer(request);
+        }
+    }
+
+    private List<BenchmarkOperation> createWorkload() {
+
+        List<BenchmarkOperation> operations = new ArrayList<>(
+                TOTAL_TRANSACTIONS
+        );
+
+        Random random = new Random(42);
+
+        int depositSequence = 0;
+        int withdrawalSequence = 0;
+        int transferSequence = 0;
+
+        for (int i = 1; i <= TOTAL_TRANSACTIONS; i++) {
+
+            int sourceIndex = random.nextInt(TOTAL_ACCOUNTS);
+
+            int operationType = (i - 1) % 5;
+
+            if (operationType == 0 || operationType == 1) {
+
+                operations.add(
+                        new BenchmarkOperation(
+                                'D',
+                                ++depositSequence,
+                                sourceIndex,
+                                -1
+                        )
+                );
+
+            } else if (operationType == 2 || operationType == 3) {
+
+                operations.add(
+                        new BenchmarkOperation(
+                                'W',
+                                ++withdrawalSequence,
+                                sourceIndex,
+                                -1
+                        )
+                );
+
+            } else {
+
+                int destinationIndex;
+
+                do {
+                    destinationIndex =
+                            random.nextInt(TOTAL_ACCOUNTS);
+                } while (destinationIndex == sourceIndex);
+
+                operations.add(
+                        new BenchmarkOperation(
+                                'T',
+                                ++transferSequence,
+                                sourceIndex,
+                                destinationIndex
+                        )
                 );
             }
         }
 
-        return new BenchmarkResponse(-1, "Request failed after retries");
+        return operations;
     }
 
+    private List<Long> prepareBenchmarkAccounts() {
 
-    private long countTransactions(String prefix) {
+        List<Long> accountIds = new ArrayList<>();
 
-        Long count = jdbcTemplate.queryForObject(
-                """
-                SELECT COUNT(*)
-                FROM `transaction`
-                WHERE transaction_id LIKE ?
-                """,
-                Long.class,
-                prefix + "%"
+        for (int customerNumber = 1;
+             customerNumber <= CUSTOMER_COUNT;
+             customerNumber++) {
+
+            String name =
+                    "Performance Benchmark Customer " + customerNumber;
+
+            String email =
+                    "perf.benchmark.customer"
+                            + customerNumber
+                            + "@example.com";
+
+            String phone = "980000000" + customerNumber;
+
+            Long customerId = getOrCreateCustomer(
+                    name,
+                    email,
+                    phone
+            );
+
+            for (int accountNumber = 1;
+                 accountNumber <= ACCOUNTS_PER_CUSTOMER;
+                 accountNumber++) {
+
+                int globalNumber =
+                        (customerNumber - 1) * ACCOUNTS_PER_CUSTOMER
+                                + accountNumber;
+
+                String accountCode = String.format(
+                        "PERF_BENCH_%03d",
+                        globalNumber
+                );
+
+                accountIds.add(
+                        getOrCreateAccount(customerId, accountCode)
+                );
+            }
+        }
+
+        return accountIds;
+    }
+
+    private Long getOrCreateCustomer(
+            String name,
+            String email,
+            String phone) {
+
+        List<Map<String, Object>> customers =
+                jdbcTemplate.queryForList(
+                        "SELECT customer_id, phone "
+                                + "FROM CUSTOMER WHERE email = ?",
+                        email
+                );
+
+        if (!customers.isEmpty()) {
+
+            Map<String, Object> customer = customers.get(0);
+
+            Long customerId =
+                    ((Number) customer.get("customer_id")).longValue();
+
+            String existingPhone =
+                    String.valueOf(customer.get("phone"));
+
+            if (!existingPhone.equals(phone)) {
+                throw new IllegalStateException(
+                        "Benchmark customer phone mismatch: " + email
+                );
+            }
+
+            return customerId;
+        }
+
+        Integer phoneCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM CUSTOMER WHERE phone = ?",
+                Integer.class,
+                phone
         );
 
-        return count == null ? 0 : count;
-    }
+        if (phoneCount != null && phoneCount > 0) {
+            throw new IllegalStateException(
+                    "Benchmark phone already exists: " + phone
+            );
+        }
 
-    private long countSuccessfulTransactions(String prefix) {
-
-        Long count = jdbcTemplate.queryForObject(
-                """
-                SELECT COUNT(*)
-                FROM `transaction`
-                WHERE transaction_id LIKE ?
-                  AND status = 'SUCCESS'
-                """,
-                Long.class,
-                prefix + "%"
+        jdbcTemplate.update(
+                "INSERT INTO CUSTOMER (full_name, email, phone) "
+                        + "VALUES (?, ?, ?)",
+                name,
+                email,
+                phone
         );
-
-        return count == null ? 0 : count;
-    }
-
-    private BigDecimal getBalance(long accountId) {
 
         return jdbcTemplate.queryForObject(
-                """
-                SELECT balance
-                FROM account
-                WHERE account_id = ?
-                """,
-                BigDecimal.class,
-                accountId
+                "SELECT customer_id FROM CUSTOMER WHERE email = ?",
+                Long.class,
+                email
         );
+    }
+
+    private Long getOrCreateAccount(
+            Long customerId,
+            String accountNumber) {
+
+        List<Map<String, Object>> accounts =
+                jdbcTemplate.queryForList(
+                        "SELECT account_id, customer_id "
+                                + "FROM ACCOUNT WHERE account_number = ?",
+                        accountNumber
+                );
+
+        if (!accounts.isEmpty()) {
+
+            Map<String, Object> account = accounts.get(0);
+
+            Long accountId =
+                    ((Number) account.get("account_id")).longValue();
+
+            Long existingCustomerId =
+                    ((Number) account.get("customer_id")).longValue();
+
+            if (!existingCustomerId.equals(customerId)) {
+                throw new IllegalStateException(
+                        "Benchmark account ownership mismatch: "
+                                + accountNumber
+                );
+            }
+
+            return accountId;
+        }
+
+        jdbcTemplate.update(
+                "INSERT INTO ACCOUNT "
+                        + "(customer_id, account_number, balance, status) "
+                        + "VALUES (?, ?, ?, 'ACTIVE')",
+                customerId,
+                accountNumber,
+                INITIAL_BALANCE
+        );
+
+        return jdbcTemplate.queryForObject(
+                "SELECT account_id FROM ACCOUNT WHERE account_number = ?",
+                Long.class,
+                accountNumber
+        );
+    }
+
+    private void resetBenchmarkAccounts() {
+
+        jdbcTemplate.update(
+                "UPDATE ACCOUNT "
+                        + "SET balance = ?, status = 'ACTIVE' "
+                        + "WHERE account_number LIKE 'PERF_BENCH_%'",
+                INITIAL_BALANCE
+        );
+    }
+
+    private double percentile(List<Long> values, int percentile) {
+
+        if (values.isEmpty()) {
+            return 0;
+        }
+
+        int index = (int) Math.ceil(
+                (percentile / 100.0) * values.size()
+        ) - 1;
+
+        index = Math.max(0, Math.min(index, values.size() - 1));
+
+        return values.get(index) / 1_000_000.0;
+    }
+
+    private void printRunResult(RunMetrics result) {
+
+        System.out.println("\n========== RUN RESULT ==========");
+
+        System.out.println("Workers                  : " + result.workers);
+        System.out.println("Total transactions       : " + TOTAL_TRANSACTIONS);
+        System.out.println("Successful               : " + result.successful);
+        System.out.println("Failed (DB)              : " + result.failed);
+        System.out.println("Task exceptions          : " + result.taskFailures);
+
+        System.out.printf(
+                "Total time               : %.2f seconds%n",
+                result.totalSeconds
+        );
+
+        System.out.printf(
+                "Total time               : %.2f minutes%n",
+                result.totalSeconds / 60.0
+        );
+
+        System.out.printf(
+                "TPS                      : %.2f%n",
+                result.tps
+        );
+
+        System.out.printf(
+                "Average latency          : %.3f ms%n",
+                result.averageLatencyMs
+        );
+
+        System.out.printf(
+                "P95 latency              : %.3f ms%n",
+                result.p95LatencyMs
+        );
+
+        System.out.printf(
+                "P99 latency              : %.3f ms%n",
+                result.p99LatencyMs
+        );
+
+        System.out.println(
+                "Peak active connections  : "
+                        + result.peakActiveConnections
+                        + " / " + result.maximumPoolSize
+        );
+
+        System.out.println(
+                "Peak waiting threads     : "
+                        + result.peakWaitingThreads
+        );
+
+        System.out.println(
+                "Expected total balance   : " + result.expectedBalance
+        );
+
+        System.out.println(
+                "Actual total balance     : " + result.actualBalance
+        );
+
+        System.out.println(
+                "Balance verification     : "
+                        + (result.actualBalance.compareTo(
+                        result.expectedBalance
+                ) == 0 ? "PASSED" : "FAILED")
+        );
+
+        System.out.println("================================");
+    }
+
+    private void printComparisonTable(List<RunMetrics> results) {
+
+        System.out.println("\n");
+        System.out.println("==============================================================");
+        System.out.println("             PERFORMANCE COMPARISON");
+        System.out.println("==============================================================");
+
+        System.out.printf(
+                "%-9s %-12s %-12s %-10s %-12s %-12s%n",
+                "Workers",
+                "Time(sec)",
+                "Successful",
+                "Failed",
+                "TPS",
+                "Peak Active"
+        );
+
+        System.out.println(
+                "--------------------------------------------------------------"
+        );
+
+        for (RunMetrics result : results) {
+
+            System.out.printf(
+                    "%-9d %-12.2f %-12d %-10d %-12.2f %d/%d%n",
+                    result.workers,
+                    result.totalSeconds,
+                    result.successful,
+                    result.failed,
+                    result.tps,
+                    result.peakActiveConnections,
+                    result.maximumPoolSize
+            );
+        }
+
+        System.out.println(
+                "=============================================================="
+        );
+
+        System.out.println(
+                "Additional measurements: average latency, P95, P99, "
+                        + "peak waiting threads and balance verification."
+        );
+    }
+
+    private static class BenchmarkOperation {
+
+        private final char type;
+        private final int sequence;
+        private final int sourceIndex;
+        private final int destinationIndex;
+
+        private BenchmarkOperation(
+                char type,
+                int sequence,
+                int sourceIndex,
+                int destinationIndex) {
+
+            this.type = type;
+            this.sequence = sequence;
+            this.sourceIndex = sourceIndex;
+            this.destinationIndex = destinationIndex;
+        }
+    }
+
+    private static class OperationResult {
+
+        private final boolean success;
+        private final long durationNanos;
+
+        private OperationResult(
+                boolean success,
+                long durationNanos) {
+
+            this.success = success;
+            this.durationNanos = durationNanos;
+        }
+    }
+
+    private static class RunMetrics {
+
+        private final int workers;
+        private final double totalSeconds;
+        private final int successful;
+        private final int failed;
+        private final int taskFailures;
+        private final double tps;
+        private final double averageLatencyMs;
+        private final double p95LatencyMs;
+        private final double p99LatencyMs;
+        private final int peakActiveConnections;
+        private final int peakWaitingThreads;
+        private final int maximumPoolSize;
+        private final BigDecimal actualBalance;
+        private final BigDecimal expectedBalance;
+
+        private RunMetrics(
+                int workers,
+                double totalSeconds,
+                int successful,
+                int failed,
+                int taskFailures,
+                double tps,
+                double averageLatencyMs,
+                double p95LatencyMs,
+                double p99LatencyMs,
+                int peakActiveConnections,
+                int peakWaitingThreads,
+                int maximumPoolSize,
+                BigDecimal actualBalance,
+                BigDecimal expectedBalance) {
+
+            this.workers = workers;
+            this.totalSeconds = totalSeconds;
+            this.successful = successful;
+            this.failed = failed;
+            this.taskFailures = taskFailures;
+            this.tps = tps;
+            this.averageLatencyMs = averageLatencyMs;
+            this.p95LatencyMs = p95LatencyMs;
+            this.p99LatencyMs = p99LatencyMs;
+            this.peakActiveConnections = peakActiveConnections;
+            this.peakWaitingThreads = peakWaitingThreads;
+            this.maximumPoolSize = maximumPoolSize;
+            this.actualBalance = actualBalance;
+            this.expectedBalance = expectedBalance;
+        }
     }
 }

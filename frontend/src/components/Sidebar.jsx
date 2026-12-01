@@ -5,10 +5,7 @@ import {
   Wallet,
   ArrowLeftRight,
   AlertCircle,
-  FileBarChart,
-  ClipboardList,
-  Landmark,
-  LogOut
+  FileBarChart
 } from "lucide-react";
 
 import { NavLink } from "react-router-dom";
@@ -20,7 +17,6 @@ const navigation = [
   { name: "Transactions", icon: ArrowLeftRight, path: "/transactions" },
   { name: "Failed Transactions", icon: AlertCircle, path: "/failed-transactions" },
   { name: "Reports", icon: FileBarChart, path: "/reports" },
-
 ];
 
 function Sidebar() {
@@ -28,15 +24,10 @@ function Sidebar() {
     <aside className="sidebar">
       <div className="sidebar-brand">
         <div className="brand-icon">
-          <Landmark size={25} />
+          <Wallet size={22} />
         </div>
-        <div>
-<h2>NovaBank</h2>
-          <span>Banking Management</span>
-        </div>
+        <span>NovaBank</span>
       </div>
-
-      <div className="sidebar-section-label">MAIN MENU</div>
 
       <nav className="sidebar-navigation">
         {navigation.map((item) => {
@@ -44,8 +35,8 @@ function Sidebar() {
 
           return (
             <NavLink
-              to={item.path}
               key={item.name}
+              to={item.path}
               end={item.path === "/"}
               className={({ isActive }) =>
                 `sidebar-link ${isActive ? "active" : ""}`
@@ -57,25 +48,6 @@ function Sidebar() {
           );
         })}
       </nav>
-
-      <div className="sidebar-bottom">
-        <a
-          href="#"
-          className="sidebar-link"
-          onClick={(event) => event.preventDefault()}
-        >
-          <LogOut size={19} />
-          <span>Logout</span>
-        </a>
-
-        <div className="sidebar-footer">
-          <div className="admin-avatar">AD</div>
-          <div>
-            <strong>Administrator</strong>
-            <span>System Admin</span>
-          </div>
-        </div>
-      </div>
     </aside>
   );
 }

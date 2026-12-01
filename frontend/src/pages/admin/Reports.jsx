@@ -15,7 +15,8 @@ const inputStyle = {
   border: "1px solid #d1d5db",
   borderRadius: "7px",
   outline: "none",
-  width: "180px",
+  width: "220px",
+  maxWidth: "100%",
 };
 
 const buttonStyle = {
@@ -41,32 +42,44 @@ const cellStyle = {
   borderBottom: "1px solid #e5e7eb",
 };
 
-function DataTable({ columns, rows, emptyMessage }) {
+function DataTable({ columns, rows, emptyMessage, className = "" }) {
   if (!rows || rows.length === 0) {
     return (
-      <p style={{ color: "#758197", marginTop: "16px" }}>
+      <p
+        className={className ? "report-table-empty" : ""}
+        style={!className ? { color: "#758197", marginTop: "16px" } : undefined}
+      >
         {emptyMessage || "No records found."}
       </p>
     );
   }
 
+  const reportTable = Boolean(className);
+
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table style={tableStyle}>
+    <div className={className || ""} style={!reportTable ? { overflowX: "auto" } : undefined}>
+      <table style={!reportTable ? tableStyle : undefined}>
         <thead>
-          <tr style={{ background: "#f7f8fc" }}>
+          <tr style={!reportTable ? { background: "#f7f8fc" } : undefined}>
             {columns.map((column) => (
-              <th key={column.label} style={cellStyle}>
+              <th
+                key={column.label}
+                style={!reportTable ? cellStyle : undefined}
+              >
                 {column.label}
               </th>
             ))}
           </tr>
         </thead>
+
         <tbody>
           {rows.map((row, index) => (
             <tr key={row.transactionId || row.accountId || index}>
               {columns.map((column) => (
-                <td key={column.label} style={cellStyle}>
+                <td
+                  key={column.label}
+                  style={!reportTable ? cellStyle : undefined}
+                >
                   {column.render
                     ? column.render(row)
                     : row[column.key] ?? "-"}
@@ -82,7 +95,9 @@ function DataTable({ columns, rows, emptyMessage }) {
 
 function ErrorMessage({ message }) {
   return message ? (
-    <p style={{ color: "#dc2626", marginTop: "12px" }}>{message}</p>
+    <p style={{ color: "#dc2626", marginTop: "12px" }}>
+      {message}
+    </p>
   ) : null;
 }
 
@@ -95,7 +110,9 @@ function Reports() {
   const [thresholdResults, setThresholdResults] = useState([]);
   const [thresholdGenerated, setThresholdGenerated] = useState(false);
 
-  const [customerId, setCustomerId] = useState("");
+  const [customers, setCustomers] = useState([]);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [customerHistory, setCustomerHistory] = useState([]);
   const [historyGenerated, setHistoryGenerated] = useState(false);
 
@@ -119,6 +136,7 @@ function Reports() {
         apiRequest("/api/reports/top-accounts"),
         apiRequest("/api/reports/failed-reasons"),
         apiRequest("/api/reports/daily-transactions"),
+        apiRequest("/api/customers"),
       ]);
 
       if (results[0].status === "fulfilled") {
@@ -145,6 +163,15 @@ function Reports() {
         setErrors((prev) => ({
           ...prev,
           dailyTransactions: results[2].reason.message,
+        }));
+      }
+
+      if (results[3].status === "fulfilled") {
+        setCustomers(results[3].value);
+      } else {
+        setErrors((prev) => ({
+          ...prev,
+          history: "Could not load customers. " + results[3].reason.message,
         }));
       }
 
@@ -185,15 +212,41 @@ function Reports() {
     }
   }
 
+  const getCustomerId = (customer) =>
+    customer.customerId ?? customer.id;
+
+  const getCustomerName = (customer) =>
+    customer.fullName ?? customer.name ?? "Unnamed Customer";
+
+  const filteredCustomers = customers.filter((customer) => {
+    const search = customerSearch.trim().toLowerCase();
+
+    if (!search) return false;
+
+    return (
+      getCustomerName(customer).toLowerCase().includes(search) ||
+      (customer.email || "").toLowerCase().includes(search) ||
+      (customer.phone || "").toLowerCase().includes(search)
+    );
+  });
+
   async function generateCustomerHistory(event) {
     event.preventDefault();
 
-    const value = Number(customerId);
-
-    if (!Number.isInteger(value) || value <= 0) {
+    if (!selectedCustomer) {
       setErrors((prev) => ({
         ...prev,
-        history: "Please enter a valid Customer ID.",
+        history: "Please select a customer first.",
+      }));
+      return;
+    }
+
+    const customerId = getCustomerId(selectedCustomer);
+
+    if (!customerId) {
+      setErrors((prev) => ({
+        ...prev,
+        history: "Customer ID is missing from the selected customer.",
       }));
       return;
     }
@@ -204,7 +257,7 @@ function Reports() {
 
     try {
       const data = await apiRequest(
-        `/api/reports/customer/${value}/transactions`
+        `/api/reports/customer/${customerId}/transactions`
       );
 
       setCustomerHistory(data);
@@ -225,10 +278,28 @@ function Reports() {
   const formatDate = (date) =>
     date ? new Date(date).toLocaleString("en-IN") : "-";
 
+  const getTransactionType = (row) =>
+    (row.transactionType || row.type || "").toUpperCase();
+
+  const deposits = customerHistory.filter(
+    (row) => getTransactionType(row) === "DEPOSIT"
+  );
+
+  const withdrawals = customerHistory.filter(
+    (row) => getTransactionType(row) === "WITHDRAWAL"
+  );
+
+  const transfers = customerHistory.filter(
+    (row) => getTransactionType(row) === "TRANSFER"
+  );
+
   return (
     <div style={{ padding: "28px", maxWidth: "1400px" }}>
       <div style={{ marginBottom: "28px" }}>
-        <h2 style={{ margin: 0, color: "#172b4d" }}>Reports & Analytics</h2>
+        <h2 style={{ margin: 0, color: "#172b4d" }}>
+          Reports & Analytics
+        </h2>
+
         <p style={{ color: "#758197", marginTop: "7px" }}>
           View banking transaction reports and account activity.
         </p>
@@ -238,9 +309,10 @@ function Reports() {
         <p style={{ color: "#758197" }}>Loading reports...</p>
       )}
 
-      {/* Report 1: Top 10 Accounts */}
+      {/* Report 1 */}
       <section style={sectionStyle}>
         <h3>1. Top 10 Accounts by Transaction Volume</h3>
+
         <p style={{ color: "#758197", fontSize: "13px" }}>
           Accounts ranked by successful transaction count.
         </p>
@@ -260,9 +332,10 @@ function Reports() {
         )}
       </section>
 
-      {/* Report 2: Failed Transactions */}
+      {/* Report 2 */}
       <section style={sectionStyle}>
         <h3>2. Failed Transactions by Reason</h3>
+
         <p style={{ color: "#758197", fontSize: "13px" }}>
           Breakdown of failed transactions by error category and reason.
         </p>
@@ -282,9 +355,10 @@ function Reports() {
         )}
       </section>
 
-      {/* Report 3: Daily Transaction Amount */}
+      {/* Report 3 */}
       <section style={sectionStyle}>
         <h3>3. Daily Transaction Amount by Type</h3>
+
         <p style={{ color: "#758197", fontSize: "13px" }}>
           Daily successful transaction count and total amount.
         </p>
@@ -308,9 +382,10 @@ function Reports() {
         )}
       </section>
 
-      {/* Report 4: Accounts Above Threshold */}
+      {/* Report 4 */}
       <section style={sectionStyle}>
         <h3>4. Accounts Above Threshold</h3>
+
         <p style={{ color: "#758197", fontSize: "13px" }}>
           Admin can select a transaction threshold to find accounts
           having more than that number of transactions.
@@ -372,83 +447,219 @@ function Reports() {
         )}
       </section>
 
-      {/* Report 5: Customer Transaction History */}
+      {/* Report 5 */}
       <section style={sectionStyle}>
         <h3>5. Customer Transaction History</h3>
+
         <p style={{ color: "#758197", fontSize: "13px" }}>
-          View all transactions associated with a customer's accounts.
+          Search for a customer by name, email or phone number
+          to view transactions across all their accounts.
         </p>
 
-        <form
-          onSubmit={generateCustomerHistory}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            flexWrap: "wrap",
-            marginTop: "18px",
-          }}
-        >
-          <label htmlFor="customerId">Customer ID:</label>
+        {/* Customer Search */}
+        <div className="report-history-search">
+          <label htmlFor="customerSearch">
+            Search Customer
+          </label>
 
           <input
-            id="customerId"
-            type="number"
-            min="1"
-            step="1"
-            value={customerId}
-            onChange={(event) => setCustomerId(event.target.value)}
-            placeholder="Enter Customer ID"
-            style={inputStyle}
-            required
+            id="customerSearch"
+            type="text"
+            value={customerSearch}
+            onChange={(event) => {
+              setCustomerSearch(event.target.value);
+              setSelectedCustomer(null);
+              setHistoryGenerated(false);
+              setCustomerHistory([]);
+              setErrors((prev) => ({ ...prev, history: "" }));
+            }}
+            placeholder="Enter name, email or phone"
           />
 
+          {/* Search Results */}
+          {customerSearch.trim() && !selectedCustomer && (
+            <div className="report-customer-results">
+              {filteredCustomers.length > 0 ? (
+                filteredCustomers.map((customer) => (
+                  <button
+                    key={getCustomerId(customer)}
+                    type="button"
+                    className="report-customer-option"
+                    onClick={() => {
+                      setSelectedCustomer(customer);
+                      setCustomerSearch(getCustomerName(customer));
+                      setHistoryGenerated(false);
+                      setCustomerHistory([]);
+                      setErrors((prev) => ({ ...prev, history: "" }));
+                    }}
+                  >
+                    <strong>{getCustomerName(customer)}</strong>
+
+                    <span>
+                      {customer.email || "No email"} ·{" "}
+                      {customer.phone || "No phone"}
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <p className="report-customer-empty">
+                  No matching customers found.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Selected Customer */}
+          {selectedCustomer && (
+            <div className="report-selected-customer">
+              <div>
+                <strong>{getCustomerName(selectedCustomer)}</strong>
+
+                <p>
+                  {selectedCustomer.email || "No email"} ·{" "}
+                  {selectedCustomer.phone || "No phone"}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="report-change-customer"
+                onClick={() => {
+                  setSelectedCustomer(null);
+                  setCustomerSearch("");
+                  setCustomerHistory([]);
+                  setHistoryGenerated(false);
+                  setErrors((prev) => ({ ...prev, history: "" }));
+                }}
+              >
+                Change Customer
+              </button>
+            </div>
+          )}
+
+          {/* View History Button */}
           <button
-            type="submit"
-            style={buttonStyle}
-            disabled={historyLoading}
+            type="button"
+            className="report-history-button"
+            onClick={generateCustomerHistory}
+            disabled={!selectedCustomer || historyLoading}
           >
-            {historyLoading ? "Loading..." : "View History"}
+            {historyLoading
+              ? "Loading History..."
+              : "View Transaction History"}
           </button>
-        </form>
+        </div>
 
         <ErrorMessage message={errors.history} />
 
+        {/* Transaction History */}
         {historyGenerated && (
           <>
-            <p style={{ marginTop: "18px", color: "#172b4d" }}>
-              Total transactions: <strong>{customerHistory.length}</strong>
-            </p>
+            {/* Summary */}
+            <div className="report-history-summary">
+              <strong>Transaction Summary</strong>
 
-            <DataTable
-              rows={customerHistory.slice(0, 50)}
-              emptyMessage="No transactions found for this customer."
-              columns={[
-                { label: "Transaction ID", key: "transactionId" },
-                { label: "Type", key: "transactionType" },
-                {
-                  label: "Amount",
-                  render: (row) => formatAmount(row.amount),
-                },
-                { label: "Status", key: "status" },
-                { label: "Source Account", key: "sourceAccountNumber" },
-                {
-                  label: "Destination Account",
-                  key: "destinationAccountNumber",
-                },
-                {
-                  label: "Date & Time",
-                  render: (row) => formatDate(row.createdAt),
-                },
-              ]}
-            />
-
-            {customerHistory.length > 50 && (
-              <p style={{ color: "#758197", fontSize: "12px" }}>
-                Showing first 50 of {customerHistory.length} records.
-                The backend currently returns the complete history.
+              <p>
+                Total Transactions: {customerHistory.length}
+                {" · "}Deposits: {deposits.length}
+                {" · "}Withdrawals: {withdrawals.length}
+                {" · "}Transfers: {transfers.length}
               </p>
-            )}
+            </div>
+
+            {/* Deposits */}
+            <div className="report-history-group">
+              <h4 style={{ color: "#166534" }}>
+                1. Deposits ({deposits.length})
+              </h4>
+
+              <p>
+                Shows only the destination account where money was deposited.
+              </p>
+
+              <DataTable
+                className="report-table-wrapper"
+                rows={deposits}
+                emptyMessage="No deposit transactions found."
+                columns={[
+                  {
+                    label: "Destination Account",
+                    key: "destinationAccountNumber",
+                  },
+                  {
+                    label: "Amount",
+                    render: (row) => formatAmount(row.amount),
+                  },
+                  { label: "Status", key: "status" },
+                  {
+                    label: "Date & Time",
+                    render: (row) => formatDate(row.createdAt),
+                  },
+                ]}
+              />
+            </div>
+
+            {/* Withdrawals */}
+            <div className="report-history-group">
+              <h4 style={{ color: "#b45309" }}>
+                2. Withdrawals ({withdrawals.length})
+              </h4>
+
+              <p>
+                Shows only the source account from which money was withdrawn.
+              </p>
+
+              <DataTable
+                className="report-table-wrapper"
+                rows={withdrawals}
+                emptyMessage="No withdrawal transactions found."
+                columns={[
+                  {
+                    label: "Source Account",
+                    key: "sourceAccountNumber",
+                  },
+                  {
+                    label: "Amount",
+                    render: (row) => formatAmount(row.amount),
+                  },
+                  { label: "Status", key: "status" },
+                  {
+                    label: "Date & Time",
+                    render: (row) => formatDate(row.createdAt),
+                  },
+                ]}
+              />
+            </div>
+
+            {/* Transfers */}
+            <div className="report-history-group">
+              <h4 style={{ color: "#1d4ed8" }}>
+                3. Transfers ({transfers.length})
+              </h4>
+
+              <p>
+                Shows both the source and destination accounts for each transfer.
+              </p>
+
+              <DataTable
+                className="report-table-wrapper"
+                rows={transfers}
+                emptyMessage="No transfer transactions found."
+                columns={[
+                  { label: "From Account", key: "sourceAccountNumber" },
+                  { label: "To Account", key: "destinationAccountNumber" },
+                  {
+                    label: "Amount",
+                    render: (row) => formatAmount(row.amount),
+                  },
+                  { label: "Status", key: "status" },
+                  {
+                    label: "Date & Time",
+                    render: (row) => formatDate(row.createdAt),
+                  },
+                ]}
+              />
+            </div>
           </>
         )}
       </section>

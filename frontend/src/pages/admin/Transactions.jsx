@@ -19,8 +19,15 @@ function Transactions() {
       setLoading(true);
       setError("");
 
+      const params = new URLSearchParams({
+        type,
+        search: search.trim(),
+        page: String(page),
+        size: String(pageSize),
+      });
+
       const data = await apiRequest(
-        `/api/transactions?type=${type}&page=${page}&size=${pageSize}`
+        `/api/transactions?${params.toString()}`
       );
 
       setTransactions(data.content || []);
@@ -38,29 +45,20 @@ function Transactions() {
 
   useEffect(() => {
     loadTransactions();
-  }, [type, page]);
+  }, [type, page, search]);
 
   const handleTypeChange = (selectedType) => {
     setType(selectedType);
     setPage(0);
-    setSearch("");
   };
 
-  const filteredTransactions = transactions.filter((t) => {
-    const query = search.trim().toLowerCase();
-
-    return (
-      String(t.transactionId || "").toLowerCase().includes(query) ||
-      String(t.sourceAccountNumber || "").toLowerCase().includes(query) ||
-      String(t.destinationAccountNumber || "").toLowerCase().includes(query) ||
-      String(t.sourceCustomerName || "").toLowerCase().includes(query) ||
-      String(t.destinationCustomerName || "").toLowerCase().includes(query)
-    );
-  });
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    setPage(0);
+  };
 
   return (
     <div className="page-container">
-
       {/* Page Header */}
       <div className="page-header">
         <div>
@@ -68,8 +66,12 @@ function Transactions() {
           <p>View and monitor successful banking transactions.</p>
         </div>
 
-        <button className="primary-button" onClick={loadTransactions}>
-          Refresh
+        <button
+          className="primary-button"
+          onClick={loadTransactions}
+          disabled={loading}
+        >
+          {loading ? "Loading..." : "Refresh"}
         </button>
       </div>
 
@@ -80,9 +82,7 @@ function Transactions() {
           <h2>{totalElements.toLocaleString("en-IN")}</h2>
         </div>
 
-        <div className="transaction-summary-icon">
-          ↗
-        </div>
+        <div className="transaction-summary-icon">↗</div>
       </div>
 
       {/* Transaction Type Tabs */}
@@ -102,9 +102,9 @@ function Transactions() {
       <div className="search-container">
         <input
           type="text"
-          placeholder="Search by account number or customer name..."
+          placeholder="Search by transaction ID, account number or customer name..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => handleSearchChange(e.target.value)}
         />
       </div>
 
@@ -140,14 +140,14 @@ function Transactions() {
                   Loading transactions...
                 </td>
               </tr>
-            ) : filteredTransactions.length === 0 ? (
+            ) : transactions.length === 0 ? (
               <tr>
                 <td colSpan={type === "TRANSFER" ? 6 : 4}>
                   No transactions found.
                 </td>
               </tr>
             ) : (
-              filteredTransactions.map((t) => (
+              transactions.map((t) => (
                 <tr key={t.transactionId}>
                   {type === "TRANSFER" ? (
                     <>
@@ -210,7 +210,6 @@ function Transactions() {
           Next
         </button>
       </div>
-
     </div>
   );
 }

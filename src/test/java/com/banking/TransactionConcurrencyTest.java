@@ -244,6 +244,133 @@ class TransactionConcurrencyTest {
         System.out.println("Failure audit records: " + auditCount);
     }
 
+    @Test
+    void shouldRepeatedlyPreventNegativeBalanceAcross20ConcurrentRounds()
+            throws Exception {
+
+        for (int round = 1; round <= 20; round++) {
+
+            // Reset only the dedicated concurrency test account.
+            int updatedRows = jdbcTemplate.update(
+                    """
+                    UPDATE ACCOUNT
+                    SET balance = 10000.00, status = 'ACTIVE'
+                    WHERE account_id = ?
+                    AND account_number = ?
+                    """,
+                    TEST_ACCOUNT_ID,
+                    "TEST_CONCURRENCY_001"
+            );
+
+            assertEquals(1, updatedRows,
+                    "Test account missing in round " + round);
+
+            String transactionId1 =
+                    "REPEAT_7000_" + UUID.randomUUID();
+
+            String transactionId2 =
+                    "REPEAT_5000_" + UUID.randomUUID();
+
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+
+            ExecutorService executor = Executors.newFixedThreadPool(2);
+
+            try {
+                Future<HttpResponse<String>> withdrawal7000 =
+                        executor.submit(() -> {
+                            ready.countDown();
+                            start.await();
+                            return sendWithdrawal(transactionId1, 7000.00);
+                        });
+
+                Future<HttpResponse<String>> withdrawal5000 =
+                        executor.submit(() -> {
+                            ready.countDown();
+                            start.await();
+                            return sendWithdrawal(transactionId2, 5000.00);
+                        });
+
+                assertTrue(ready.await(10, TimeUnit.SECONDS),
+                        "Requests did not become ready in round " + round);
+
+                start.countDown();
+
+                HttpResponse<String> response1 =
+                        withdrawal7000.get(30, TimeUnit.SECONDS);
+
+                HttpResponse<String> response2 =
+                        withdrawal5000.get(30, TimeUnit.SECONDS);
+
+                int status1 = response1.statusCode();
+                int status2 = response2.statusCode();
+
+                assertTrue(
+                        (status1 == 201 && status2 == 400)
+                                || (status1 == 400 && status2 == 201),
+                        "Expected exactly one success and one failure in round "
+                                + round + ". Got: " + status1 + ", " + status2
+                );
+
+                BigDecimal finalBalance = jdbcTemplate.queryForObject(
+                        "SELECT balance FROM ACCOUNT WHERE account_id = ?",
+                        BigDecimal.class,
+                        TEST_ACCOUNT_ID
+                );
+
+                assertTrue(finalBalance.compareTo(BigDecimal.ZERO) >= 0,
+                        "Negative balance in round " + round);
+
+                assertTrue(
+                        finalBalance.compareTo(new BigDecimal("3000.00")) == 0
+                                || finalBalance.compareTo(new BigDecimal("5000.00")) == 0,
+                        "Unexpected balance in round " + round
+                );
+
+                Integer successCount = jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*)
+                        FROM `TRANSACTION`
+                        WHERE transaction_id IN (?, ?)
+                        AND status = 'SUCCESS'
+                        """,
+                        Integer.class,
+                        transactionId1,
+                        transactionId2
+                );
+
+                Integer failedCount = jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*)
+                        FROM `TRANSACTION`
+                        WHERE transaction_id IN (?, ?)
+                        AND status = 'FAILED'
+                        """,
+                        Integer.class,
+                        transactionId1,
+                        transactionId2
+                );
+
+                assertEquals(1, successCount,
+                        "Expected one successful transaction in round " + round);
+
+                assertEquals(1, failedCount,
+                        "Expected one failed transaction in round " + round);
+
+                System.out.println(
+                        "Round " + round + "/20 PASSED | Final balance: ₹"
+                                + finalBalance
+                );
+
+            } finally {
+                executor.shutdownNow();
+            }
+        }
+
+        System.out.println("All 20 concurrency rounds passed!");
+    }
+
+
 
     private HttpResponse<String> sendWithdrawal(
             String transactionId,
