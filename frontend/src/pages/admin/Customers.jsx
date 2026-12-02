@@ -6,6 +6,11 @@ import {
   Pencil,
   Users,
   X,
+  CheckCircle2,
+  Copy,
+  ShieldCheck,
+  Clock3,
+  RefreshCw,
 } from "lucide-react";
 import { apiRequest } from "../../services/api";
 
@@ -29,7 +34,9 @@ function Customers() {
     try {
       setLoading(true);
       setError("");
+
       const data = await apiRequest("/api/customers");
+      console.log("Customer API Response:", data);
       setCustomers(data);
     } catch (err) {
       setError(err.message);
@@ -76,50 +83,80 @@ function Customers() {
     });
   };
 
-const handleSubmit = async (e) => {
-  e.preventDefault();
+  const handleRegenerateCode = async (customer) => {
+    try {
+      setError("");
+      setCopyMessage("");
+      setCreationResult(null);
+      setSaving(true);
 
-  try {
-    setSaving(true);
-    setError("");
-    setCreationResult(null);
-
-    if (editingCustomer) {
-      await apiRequest(`/api/customers/${editingCustomer.customerId}`, {
-        method: "PUT",
-        body: JSON.stringify(formData),
-      });
-    } else {
-      // Create customer
-      const createdCustomer = await apiRequest("/api/customers", {
-        method: "POST",
-        body: JSON.stringify(formData),
-      });
-
-      // Fetch automatically generated account
-      const accounts = await apiRequest(
-        `/api/accounts/customer/${createdCustomer.customerId}`
+      const result = await apiRequest(
+        `/api/customers/${customer.customerId}/activation-code`,
+        {
+          method: "POST",
+        }
       );
 
       setCreationResult({
-        customer: createdCustomer,
-        account: accounts[0] || null,
+        customer: result,
+        type: "regenerated",
       });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
     }
+  };
 
-    setShowForm(false);
-    setEditingCustomer(null);
-    setFormData({ fullName: "", email: "", phone: "" });
+  const handleSubmit = async (e) => {
+    e.preventDefault();
 
-    await loadCustomers();
-  } catch (err) {
-    setError(err.message);
-  } finally {
-    setSaving(false);
-  }
-};
+    try {
+      setSaving(true);
+      setError("");
+      setCreationResult(null);
+      setCopyMessage("");
 
+      if (editingCustomer) {
+        await apiRequest(
+          `/api/customers/${editingCustomer.customerId}`,
+          {
+            method: "PUT",
+            body: JSON.stringify(formData),
+          }
+        );
+      } else {
+        const createdCustomer = await apiRequest("/api/customers", {
+          method: "POST",
+          body: JSON.stringify(formData),
+        });
 
+        setCreationResult({
+          customer: createdCustomer,
+          type: "created",
+        });
+      }
+
+      setShowForm(false);
+      setEditingCustomer(null);
+      setFormData({ fullName: "", email: "", phone: "" });
+
+      await loadCustomers();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const copyToClipboard = async (value, label) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyMessage(`${label} copied successfully.`);
+    } catch {
+      setCopyMessage(`Unable to copy ${label.toLowerCase()}.`);
+    }
+  };
 
   return (
     <div className="dashboard-content">
@@ -135,107 +172,150 @@ const handleSubmit = async (e) => {
         </button>
       </div>
 
-{creationResult && (
-  <section
-    className="panel"
-    style={{
-      marginBottom: "22px",
-      padding: "22px",
-      border: "1px solid #bbf7d0",
-      background: "#f0fdf4",
-    }}
-  >
-    <div style={{ display: "flex", justifyContent: "space-between" }}>
-      <div>
-        <h3 style={{ color: "#166534", marginTop: 0 }}>
-          Customer Created Successfully!
-        </h3>
-        <p style={{ marginBottom: "8px" }}>
-          Customer: <strong>{creationResult.customer.fullName}</strong>
-        </p>
-        <p style={{ margin: 0 }}>
-          Customer ID: #{creationResult.customer.customerId}
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={() => setCreationResult(null)}
-        style={{
-          border: "none",
-          background: "transparent",
-          cursor: "pointer",
-          fontSize: "20px",
-        }}
-      >
-        ×
-      </button>
-    </div>
+      {creationResult && (
+        <section className="activation-result-card">
+          <div className="activation-result-header">
+            <div className="activation-success-icon">
+              <CheckCircle2 size={25} />
+            </div>
 
-    {creationResult.account ? (
-      <div style={{ marginTop: "18px" }}>
-        <p style={{ marginBottom: "6px", color: "#166534" }}>
-          Automatically Generated Account Number
-        </p>
+            <div className="activation-result-heading">
+              <span className="activation-status-label">
+                {creationResult.type === "regenerated"
+                  ? "ACTIVATION CODE UPDATED"
+                  : "CUSTOMER REGISTRATION COMPLETE"}
+              </span>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          <strong style={{ fontSize: "20px", letterSpacing: "1px" }}>
-            {creationResult.account.accountNumber}
-          </strong>
+              <h3>
+                {creationResult.type === "regenerated"
+                  ? "New Activation Code Generated"
+                  : "Customer Created Successfully"}
+              </h3>
 
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(
-                  creationResult.account.accountNumber
-                );
-                setCopyMessage("Account number copied successfully!");
-              } catch {
-                setCopyMessage("Unable to copy. Please copy it manually.");
-              }
-            }}
-            style={{
-              padding: "9px 15px",
-              background: "#183153",
-              color: "#ffffff",
-              border: "none",
-              borderRadius: "7px",
-              cursor: "pointer",
-            }}
-          >
-            Copy Account Number
-          </button>
-        </div>
+              <p>
+                {creationResult.type === "regenerated"
+                  ? "The previous activation code is no longer valid."
+                  : "The customer account has been created successfully."}
+              </p>
+            </div>
 
-        <p style={{ marginTop: "10px", color: "#475569", fontSize: "13px" }}>
-          Opening Balance: {creationResult.account.balance}
-          {" | "}Status: {creationResult.account.status}
-        </p>
+            <button
+              type="button"
+              className="activation-close-btn"
+              onClick={() => {
+                setCreationResult(null);
+                setCopyMessage("");
+              }}
+              aria-label="Close"
+            >
+              <X size={19} />
+            </button>
+          </div>
 
-        {copyMessage && (
-          <p style={{ color: "#166534", fontSize: "13px" }}>
-            {copyMessage}
-          </p>
-        )}
+          <div className="activation-customer-info">
+            <div>
+              <span>Customer Name</span>
+              <strong>{creationResult.customer.fullName}</strong>
+            </div>
 
-        <p style={{ color: "#166534", fontSize: "13px" }}>
-          Please save this account number for future transactions.
-        </p>
-      </div>
-    ) : (
-      <p style={{ color: "#b45309", marginTop: "15px" }}>
-        Customer created, but account details could not be retrieved.
-        Please check the Accounts section.
-      </p>
-    )}
-  </section>
-)}
+            <div>
+              <span>Customer ID</span>
+              <strong>#{creationResult.customer.customerId}</strong>
+            </div>
+          </div>
+
+          <div className="activation-credentials">
+            <div className="activation-credential-box">
+              <div className="activation-credential-label">
+                <span>Account Number</span>
+              </div>
+
+              <div className="activation-credential-value">
+                <strong>
+                  {creationResult.customer.accountNumber}
+                </strong>
+
+                <button
+                  type="button"
+                  className="activation-copy-btn"
+                  onClick={() =>
+                    copyToClipboard(
+                      creationResult.customer.accountNumber,
+                      "Account number"
+                    )
+                  }
+                >
+                  <Copy size={15} />
+                  Copy
+                </button>
+              </div>
+            </div>
+
+            <div className="activation-credential-box activation-code-box">
+              <div className="activation-credential-label">
+                <span>One-Time Activation Code</span>
+                <span className="activation-one-time">
+                  ONE TIME USE
+                </span>
+              </div>
+
+              <div className="activation-credential-value">
+                <strong className="activation-code-value">
+                  {creationResult.customer.activationCode}
+                </strong>
+
+                <button
+                  type="button"
+                  className="activation-copy-btn"
+                  onClick={() =>
+                    copyToClipboard(
+                      creationResult.customer.activationCode,
+                      "Activation code"
+                    )
+                  }
+                >
+                  <Copy size={15} />
+                  Copy Code
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="activation-security-note">
+            <div className="activation-security-icon">
+              <ShieldCheck size={20} />
+            </div>
+
+            <div className="activation-security-content">
+              <strong>Activation Security</strong>
+
+              <div className="activation-security-details">
+                <span>
+                  <Clock3 size={14} />
+                  Valid for 24 hours
+                </span>
+
+                <span>5 verification attempts</span>
+                <span>Single use only</span>
+              </div>
+            </div>
+          </div>
+
+          {copyMessage && (
+            <div className="activation-copy-feedback">
+              <CheckCircle2 size={15} />
+              {copyMessage}
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="customer-stats">
         <div className="panel customer-stat-card">
           <div className="customer-stat-icon">
             <Users size={21} />
           </div>
+
           <div>
             <p>Total Customers</p>
             <h3>{customers.length}</h3>
@@ -250,15 +330,34 @@ const handleSubmit = async (e) => {
             <p>View and manage registered customers</p>
           </div>
 
-          <div className="customer-search">
-            <Search size={17} />
-            <input
-              type="text"
-              placeholder="Search customers..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+
+<div className="customers-toolbar-actions">
+  <button
+    type="button"
+    className="customer-refresh-btn"
+    onClick={loadCustomers}
+    disabled={loading}
+    title="Refresh customer list"
+  >
+    <RefreshCw
+      size={16}
+      className={loading ? "refresh-spinning" : ""}
+    />
+    Refresh
+  </button>
+
+  <div className="customer-search">
+    <Search size={17} />
+
+    <input
+      type="text"
+      placeholder="Search customers..."
+      value={search}
+      onChange={(e) => setSearch(e.target.value)}
+    />
+  </div>
+</div>
+
         </div>
 
         {error && <div className="customer-error">{error}</div>}
@@ -290,16 +389,22 @@ const handleSubmit = async (e) => {
                   filteredCustomers.map((customer) => (
                     <tr key={customer.customerId}>
                       <td>#{customer.customerId}</td>
+
                       <td className="customer-name">
                         {customer.fullName}
                       </td>
+
                       <td>{customer.email}</td>
                       <td>{customer.phone}</td>
+
                       <td>
                         {customer.createdAt
-                          ? new Date(customer.createdAt).toLocaleDateString()
+                          ? new Date(
+                              customer.createdAt
+                            ).toLocaleDateString()
                           : "-"}
                       </td>
+
                       <td>
                         <div className="customer-actions">
                           <button
@@ -310,7 +415,18 @@ const handleSubmit = async (e) => {
                             <Pencil size={16} />
                           </button>
 
-
+{customer.canRegenerateActivationCode && (
+  <button
+    type="button"
+    className="edit-action activation-regenerate-action"
+    title="Regenerate Activation Code"
+    aria-label="Regenerate Activation Code"
+    disabled={saving}
+    onClick={() => handleRegenerateCode(customer)}
+  >
+    <RefreshCw size={17} />
+  </button>
+)}
                         </div>
                       </td>
                     </tr>
@@ -334,6 +450,7 @@ const handleSubmit = async (e) => {
                 <h3>
                   {editingCustomer ? "Edit Customer" : "Add New Customer"}
                 </h3>
+
                 <p>
                   {editingCustomer
                     ? "Update customer information"
@@ -371,17 +488,18 @@ const handleSubmit = async (e) => {
                 required
               />
 
-              <label>Phone Number</label>
-              <input
-                type="tel"
-                name="phone"
-                value={formData.phone}
-                onChange={handleChange}
-                placeholder="Enter phone number"
-                pattern="\+?[0-9]{10,15}"
-                title="Enter 10 to 15 digits, optionally starting with +"
-                required
-              />
+<label>Phone Number</label>
+<input
+  type="tel"
+  name="phone"
+  value={formData.phone}
+  onChange={handleChange}
+  placeholder="Enter 10-digit phone number"
+  pattern="([+]91)?[0-9]{10}"
+  title="Enter 10 digits, or 10 digits with optional +91 prefix"
+  maxLength={13}
+  required
+/>
 
               <div className="customer-modal-actions">
                 <button

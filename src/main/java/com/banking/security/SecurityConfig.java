@@ -89,6 +89,11 @@ public class SecurityConfig {
 
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/customers/activate",
+                                "/api/customers/verify-activation"
+                        ).permitAll()
                         // Customer login
                         .requestMatchers(
                                 HttpMethod.POST,

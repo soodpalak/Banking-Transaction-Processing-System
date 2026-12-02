@@ -1,22 +1,28 @@
 
 package com.banking.service;
 
+import com.banking.dto.AccountRequest;
+import com.banking.dto.AccountResponse;
 import com.banking.dto.CustomerRequest;
 import com.banking.dto.CustomerResponse;
+import com.banking.entity.Account;
 import com.banking.entity.Customer;
-import com.banking.repository.CustomerRepository;
 import com.banking.exception.DuplicateResourceException;
 import com.banking.exception.ResourceNotFoundException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.banking.repository.AccountRepository;
+import com.banking.repository.CustomerRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import com.banking.dto.AccountRequest;
-import com.banking.repository.AccountRepository;
-import com.banking.entity.Account;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.math.BigDecimal;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+
 import java.util.List;
 
 @Service
@@ -25,45 +31,220 @@ public class CustomerService {
     private static final Logger logger =
             LoggerFactory.getLogger(CustomerService.class);
 
+    private static final int ACTIVATION_CODE_VALIDITY_HOURS = 24;
+    private static final int MAX_ACTIVATION_ATTEMPTS = 5;
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     private final CustomerRepository customerRepository;
     private final AccountService accountService;
     private final AccountRepository accountRepository;
+    private final PasswordEncoder passwordEncoder;
+
     @PersistenceContext
     private EntityManager entityManager;
 
     public CustomerService(
             CustomerRepository customerRepository,
             AccountService accountService,
-            AccountRepository accountRepository) {
+            AccountRepository accountRepository,
+            PasswordEncoder passwordEncoder) {
 
         this.customerRepository = customerRepository;
         this.accountService = accountService;
         this.accountRepository = accountRepository;
+        this.passwordEncoder = passwordEncoder;
     }
+
+
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
+    public void verifyCustomerActivation(
+            String accountNumber,
+            String activationCode) {
+
+        Account account = accountRepository
+                .findByAccountNumber(accountNumber.trim())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Invalid account number or activation code"
+                ));
+
+        Long customerId = account.getCustomer().getCustomerId();
+
+        Customer customer = customerRepository.findByIdForUpdate(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Customer not found"
+                ));
+
+        if (customer.getActivatedAt() != null
+                || customer.getPasswordHash() != null) {
+            throw new IllegalStateException(
+                    "Customer account has already been activated"
+            );
+        }
+
+        if (customer.getActivationAttempts() >= MAX_ACTIVATION_ATTEMPTS) {
+            throw new IllegalStateException(
+                    "Activation code is locked. Please contact the bank administrator."
+            );
+        }
+
+        if (customer.getActivationCodeHash() == null
+                || customer.getActivationCodeExpiresAt() == null
+                || customer.getActivationCodeExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException(
+                    "Invalid or expired activation code"
+            );
+        }
+
+        if (!passwordEncoder.matches(
+                activationCode,
+                customer.getActivationCodeHash())) {
+
+            customer.setActivationAttempts(
+                    customer.getActivationAttempts() + 1
+            );
+            customerRepository.save(customer);
+
+            int remainingAttempts =
+                    MAX_ACTIVATION_ATTEMPTS - customer.getActivationAttempts();
+
+            logger.warn(
+                    "Customer activation verification failed: customerId={}, attempts={}",
+                    customerId,
+                    customer.getActivationAttempts()
+            );
+
+            throw new IllegalArgumentException(
+                    remainingAttempts == 0
+                            ? "Maximum attempts reached. Activation code is locked. Please contact the bank administrator."
+                            : "Invalid activation code. " + remainingAttempts + " attempts remaining."
+            );
+        }
+
+        logger.info(
+                "Customer activation code verified successfully: customerId={}",
+                customerId
+        );
+    }
+
+
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
+    public CustomerResponse activateCustomer(
+            String accountNumber,
+            String activationCode,
+            String password) {
+
+        logger.info("Customer activation attempt");
+
+        Account account = accountRepository
+                .findByAccountNumber(accountNumber.trim())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Invalid account number or activation code"
+                ));
+
+        Long customerId = account.getCustomer().getCustomerId();
+
+        Customer customer = customerRepository.findByIdForUpdate(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Customer not found"
+                ));
+
+        if (customer.getActivatedAt() != null
+                || customer.getPasswordHash() != null) {
+            throw new IllegalStateException(
+                    "Customer account has already been activated"
+            );
+        }
+        if (customer.getActivationAttempts() >= MAX_ACTIVATION_ATTEMPTS) {
+            throw new IllegalStateException(
+                    "Activation code is locked. Please contact the bank administrator."
+            );
+        }
+
+        if (customer.getActivationCodeHash() == null
+                || customer.getActivationCodeExpiresAt() == null) {
+            throw new IllegalArgumentException(
+                    "Invalid or expired activation code"
+            );
+        }
+
+        if (customer.getActivationCodeExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException(
+                    "Invalid or expired activation code"
+            );
+        }
+
+        if (!passwordEncoder.matches(
+                activationCode,
+                customer.getActivationCodeHash())) {
+
+            customer.setActivationAttempts(
+                    customer.getActivationAttempts() + 1
+            );
+            customerRepository.save(customer);
+
+            int remainingAttempts =
+                    MAX_ACTIVATION_ATTEMPTS - customer.getActivationAttempts();
+
+            throw new IllegalArgumentException(
+                    remainingAttempts == 0
+                            ? "Maximum attempts reached. Activation code is locked."
+                            : "Invalid activation code. " + remainingAttempts + " attempts remaining."
+            );
+        }
+
+        customer.setPasswordHash(passwordEncoder.encode(password));
+        customer.setActivationCodeHash(null);
+        customer.setActivationCodeExpiresAt(null);
+        customer.setActivatedAt(LocalDateTime.now());
+        customer.setActivationAttempts(0);
+        Customer activatedCustomer = customerRepository.save(customer);
+
+        logger.info(
+                "Customer activated successfully: customerId={}",
+                customerId
+        );
+
+        return convertToResponse(activatedCustomer);
+    }
+
     @Transactional(readOnly = true)
-    public CustomerResponse customerLogin(String fullName, String accountNumber) {
+    public CustomerResponse customerLogin(
+            String accountNumber,
+            String password) {
 
         logger.info("Customer login attempt");
 
         Account account = accountRepository
-                .findByAccountNumberAndCustomer_FullNameIgnoreCase(
-                        accountNumber.trim(),
-                        fullName.trim()
-                )
-                .orElseThrow(() -> {
-                    logger.warn("Customer login failed: invalid details");
-                    return new ResourceNotFoundException(
-                            "Invalid customer name or account number"
-                    );
-                });
+                .findByAccountNumber(accountNumber.trim())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Invalid account number or password"
+                ));
+
+        Customer customer = account.getCustomer();
+
+        if (customer.getActivatedAt() == null
+                || customer.getPasswordHash() == null) {
+            throw new IllegalStateException(
+                    "Customer account is not activated"
+            );
+        }
+
+        if (!passwordEncoder.matches(password, customer.getPasswordHash())) {
+            logger.warn("Customer login failed: invalid credentials");
+            throw new IllegalArgumentException(
+                    "Invalid account number or password"
+            );
+        }
 
         logger.info(
                 "Customer login successful: customerId={}",
-                account.getCustomer().getCustomerId()
+                customer.getCustomerId()
         );
 
-        return convertToResponse(account.getCustomer());
+        return convertToResponse(customer);
     }
+
     @Transactional(readOnly = true)
     public List<CustomerResponse> getAllCustomers() {
 
@@ -111,28 +292,45 @@ public class CustomerService {
             throw new DuplicateResourceException("Phone number already exists");
         }
 
+        String rawActivationCode = generateActivationCode();
+
         Customer customer = new Customer();
         customer.setFullName(request.getFullName());
         customer.setEmail(request.getEmail());
         customer.setPhone(request.getPhone());
+        customer.setActivationCodeHash(
+                passwordEncoder.encode(rawActivationCode)
+        );
+        customer.setActivationCodeExpiresAt(
+                LocalDateTime.now().plusHours(ACTIVATION_CODE_VALIDITY_HOURS)
+        );
+        customer.setActivationAttempts(0);
 
         Customer savedCustomer = customerRepository.saveAndFlush(customer);
         entityManager.refresh(savedCustomer);
 
-        // Create default account with automatically generated account number
         AccountRequest accountRequest = new AccountRequest();
         accountRequest.setCustomerId(savedCustomer.getCustomerId());
         accountRequest.setBalance(BigDecimal.ZERO);
         accountRequest.setStatus("ACTIVE");
 
-        accountService.createAccount(accountRequest);
+        AccountResponse accountResponse =
+                accountService.createAccount(accountRequest);
 
         logger.info(
                 "Customer and default account created successfully: customerId={}",
                 savedCustomer.getCustomerId()
         );
 
-        return convertToResponse(savedCustomer);
+        return new CustomerResponse(
+                savedCustomer.getCustomerId(),
+                savedCustomer.getFullName(),
+                savedCustomer.getEmail(),
+                savedCustomer.getPhone(),
+                savedCustomer.getCreatedAt(),
+                accountResponse.getAccountNumber(),
+                rawActivationCode
+        );
     }
 
     @Transactional
@@ -189,14 +387,116 @@ public class CustomerService {
         logger.info("Customer deleted successfully: customerId={}", id);
     }
 
+    private String generateActivationCode() {
+        int code = SECURE_RANDOM.nextInt(1_000_000);
+        return String.format("%06d", code);
+    }
+
+
+    @Transactional
+    public CustomerResponse regenerateActivationCode(Long customerId) {
+
+        logger.info("Regenerating activation code: customerId={}", customerId);
+
+        Customer customer = customerRepository.findByIdForUpdate(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Customer not found with ID: " + customerId
+                ));
+
+        if (customer.getActivatedAt() != null
+                || customer.getPasswordHash() != null) {
+            throw new IllegalStateException(
+                    "Activated customer cannot receive a new activation code"
+            );
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        boolean attemptsExhausted =
+                customer.getActivationAttempts() >= MAX_ACTIVATION_ATTEMPTS;
+
+        boolean codeExpired =
+                customer.getActivationCodeHash() == null
+                        || customer.getActivationCodeExpiresAt() == null
+                        || !customer.getActivationCodeExpiresAt().isAfter(now);
+
+        if (!attemptsExhausted && !codeExpired) {
+            throw new IllegalStateException(
+                    "Activation code is still valid. Regeneration is not allowed."
+            );
+        }
+
+        Account account = accountRepository
+                .findByCustomer_CustomerId(customerId)
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No account found for this customer"
+                ));
+
+        String rawActivationCode = generateActivationCode();
+
+        customer.setActivationCodeHash(
+                passwordEncoder.encode(rawActivationCode)
+        );
+
+        customer.setActivationCodeExpiresAt(
+                now.plusHours(ACTIVATION_CODE_VALIDITY_HOURS)
+        );
+
+        customer.setActivationAttempts(0);
+
+        Customer updatedCustomer = customerRepository.save(customer);
+
+        logger.info(
+                "Activation code regenerated successfully: customerId={}",
+                customerId
+        );
+
+        return new CustomerResponse(
+                updatedCustomer.getCustomerId(),
+                updatedCustomer.getFullName(),
+                updatedCustomer.getEmail(),
+                updatedCustomer.getPhone(),
+                updatedCustomer.getCreatedAt(),
+                account.getAccountNumber(),
+                rawActivationCode,
+                false
+        );
+    }
+
+
+
+
     private CustomerResponse convertToResponse(Customer customer) {
+
+        LocalDateTime now = LocalDateTime.now();
+
+        boolean isActivated =
+                customer.getActivatedAt() != null
+                        || customer.getPasswordHash() != null;
+
+        boolean attemptsExhausted =
+                customer.getActivationAttempts() >= MAX_ACTIVATION_ATTEMPTS;
+
+        boolean codeExpired =
+                customer.getActivationCodeHash() == null
+                        || customer.getActivationCodeExpiresAt() == null
+                        || !customer.getActivationCodeExpiresAt().isAfter(now);
+
+        boolean canRegenerate =
+                !isActivated && (attemptsExhausted || codeExpired);
 
         return new CustomerResponse(
                 customer.getCustomerId(),
                 customer.getFullName(),
                 customer.getEmail(),
                 customer.getPhone(),
-                customer.getCreatedAt()
+                customer.getCreatedAt(),
+                null,
+                null,
+                canRegenerate
         );
     }
+
 }

@@ -25,7 +25,29 @@ public class Customer {
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "password_hash", length = 255)
+    private String passwordHash;
+
+    @Column(name = "activation_code_hash", length = 255)
+    private String activationCodeHash;
+
+    @Column(name = "activation_code_expires_at")
+    private LocalDateTime activationCodeExpiresAt;
+
+    @Column(name = "activation_attempts", nullable = false)
+    private int activationAttempts = 0;
+
+    @Column(name = "activated_at")
+    private LocalDateTime activatedAt;
+
     public Customer() {
+    }
+    public int getActivationAttempts() {
+        return activationAttempts;
+    }
+
+    public void setActivationAttempts(int activationAttempts) {
+        this.activationAttempts = activationAttempts;
     }
 
     public Long getCustomerId() {
@@ -63,5 +85,36 @@ public class Customer {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
-}
 
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    public String getActivationCodeHash() {
+        return activationCodeHash;
+    }
+
+    public void setActivationCodeHash(String activationCodeHash) {
+        this.activationCodeHash = activationCodeHash;
+    }
+
+    public LocalDateTime getActivationCodeExpiresAt() {
+        return activationCodeExpiresAt;
+    }
+
+    public void setActivationCodeExpiresAt(LocalDateTime activationCodeExpiresAt) {
+        this.activationCodeExpiresAt = activationCodeExpiresAt;
+    }
+
+    public LocalDateTime getActivatedAt() {
+        return activatedAt;
+    }
+
+    public void setActivatedAt(LocalDateTime activatedAt) {
+        this.activatedAt = activatedAt;
+    }
+}

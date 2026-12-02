@@ -10,6 +10,9 @@ public class CustomerResponse {
     private String email;
     private String phone;
     private LocalDateTime createdAt;
+    private String accountNumber;
+    private String activationCode;
+    private boolean canRegenerateActivationCode;
 
     public CustomerResponse() {
     }
@@ -21,11 +24,57 @@ public class CustomerResponse {
             String phone,
             LocalDateTime createdAt) {
 
+        this(
+                customerId,
+                fullName,
+                email,
+                phone,
+                createdAt,
+                null,
+                null,
+                false
+        );
+    }
+
+    public CustomerResponse(
+            Long customerId,
+            String fullName,
+            String email,
+            String phone,
+            LocalDateTime createdAt,
+            String accountNumber,
+            String activationCode) {
+
+        this(
+                customerId,
+                fullName,
+                email,
+                phone,
+                createdAt,
+                accountNumber,
+                activationCode,
+                false
+        );
+    }
+
+    public CustomerResponse(
+            Long customerId,
+            String fullName,
+            String email,
+            String phone,
+            LocalDateTime createdAt,
+            String accountNumber,
+            String activationCode,
+            boolean canRegenerateActivationCode) {
+
         this.customerId = customerId;
         this.fullName = fullName;
         this.email = email;
         this.phone = phone;
         this.createdAt = createdAt;
+        this.accountNumber = accountNumber;
+        this.activationCode = activationCode;
+        this.canRegenerateActivationCode = canRegenerateActivationCode;
     }
 
     public Long getCustomerId() {
@@ -47,5 +96,16 @@ public class CustomerResponse {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
-}
 
+    public String getAccountNumber() {
+        return accountNumber;
+    }
+
+    public String getActivationCode() {
+        return activationCode;
+    }
+
+    public boolean isCanRegenerateActivationCode() {
+        return canRegenerateActivationCode;
+    }
+}

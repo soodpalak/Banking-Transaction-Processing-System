@@ -1,11 +1,12 @@
 
 package com.banking.controller;
 
+import com.banking.dto.CustomerActivationRequest;
+import com.banking.dto.CustomerLoginRequest;
 import com.banking.dto.CustomerRequest;
 import com.banking.dto.CustomerResponse;
-import com.banking.dto.CustomerLoginRequest;
 import com.banking.service.CustomerService;
-
+import com.banking.dto.CustomerActivationVerificationRequest;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,15 +28,39 @@ public class CustomerController {
         this.customerService = customerService;
     }
 
-    // Customer Login
+    @PostMapping("/verify-activation")
+    public ResponseEntity<String> verifyCustomerActivation(
+            @Valid @RequestBody CustomerActivationVerificationRequest request) {
+
+        customerService.verifyCustomerActivation(
+                request.getAccountNumber(),
+                request.getActivationCode()
+        );
+
+        return ResponseEntity.ok("Activation code verified successfully");
+    }
+
+    @PostMapping("/activate")
+    public ResponseEntity<CustomerResponse> activateCustomer(
+            @Valid @RequestBody CustomerActivationRequest request) {
+
+        CustomerResponse response = customerService.activateCustomer(
+                request.getAccountNumber(),
+                request.getActivationCode(),
+                request.getPassword()
+        );
+
+        return ResponseEntity.ok(response);
+    }
+
     @PostMapping("/customer-login")
     public ResponseEntity<CustomerResponse> customerLogin(
             @Valid @RequestBody CustomerLoginRequest request,
             HttpServletRequest httpRequest) {
 
         CustomerResponse response = customerService.customerLogin(
-                request.getFullName(),
-                request.getAccountNumber()
+                request.getAccountNumber(),
+                request.getPassword()
         );
 
         HttpSession oldSession = httpRequest.getSession(false);
@@ -52,7 +77,6 @@ public class CustomerController {
         return ResponseEntity.ok(response);
     }
 
-    // Get Logged-in Customer Profile
     @GetMapping("/my-profile")
     public CustomerResponse getMyProfile(HttpSession session) {
 
@@ -68,7 +92,6 @@ public class CustomerController {
         return customerService.getCustomerById(customerId);
     }
 
-    // Customer Logout
     @PostMapping("/customer-logout")
     public ResponseEntity<Void> customerLogout(HttpSession session) {
 
@@ -77,19 +100,25 @@ public class CustomerController {
         return ResponseEntity.noContent().build();
     }
 
-    // Get All Customers
     @GetMapping
     public List<CustomerResponse> getAllCustomers() {
         return customerService.getAllCustomers();
     }
+    @PostMapping("/{id}/activation-code")
+    public ResponseEntity<CustomerResponse> regenerateActivationCode(
+            @PathVariable Long id) {
 
-    // Get Customer By ID
+        CustomerResponse response =
+                customerService.regenerateActivationCode(id);
+
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/{id}")
     public CustomerResponse getCustomerById(@PathVariable Long id) {
         return customerService.getCustomerById(id);
     }
 
-    // Create Customer
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CustomerResponse createCustomer(
@@ -98,7 +127,6 @@ public class CustomerController {
         return customerService.createCustomer(request);
     }
 
-    // Update Customer
     @PutMapping("/{id}")
     public CustomerResponse updateCustomer(
             @PathVariable Long id,
@@ -107,7 +135,6 @@ public class CustomerController {
         return customerService.updateCustomer(id, request);
     }
 
-    // Delete Customer
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteCustomer(@PathVariable Long id) {
