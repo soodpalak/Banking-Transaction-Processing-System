@@ -13,7 +13,7 @@ import {
     EyeOff,
 } from "lucide-react";
 import {
-  setCredentials,
+
   setCustomerSession,
   clearCredentials,
 } from "../../services/api";
@@ -55,11 +55,28 @@ const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/customers`, {
-        headers: {
-          Authorization: `Basic ${btoa(`${username}:${password}`)}`,
-        },
-      });
+const response = await fetch(`${API_BASE_URL}/api/admin/login`, {
+  method: "POST",
+  credentials: "include",
+  headers: {
+    "Content-Type": "application/x-www-form-urlencoded",
+  },
+  body: new URLSearchParams({
+    username,
+    password,
+  }),
+});
+
+const data = await response.json().catch(() => null);
+
+if (!response.ok) {
+  throw new Error(
+    data?.message || "Invalid username or password"
+  );
+}
+
+onLoginSuccess();
+navigate("/");
 
       if (!response.ok) {
         throw new Error(
@@ -69,7 +86,7 @@ const [showConfirmPassword, setShowConfirmPassword] = useState(false);
         );
       }
 
-      setCredentials(username, password);
+
       onLoginSuccess();
       navigate("/");
     } catch (err) {
@@ -530,8 +547,7 @@ const [showConfirmPassword, setShowConfirmPassword] = useState(false);
                   placeholder="Enter your password"
                   autoComplete="current-password"
                   required
-                />
-<button
+                /><button
   type="button"
   className="password-toggle"
   onClick={() => setShowPassword(!showPassword)}

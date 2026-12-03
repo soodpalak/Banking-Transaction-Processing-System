@@ -91,61 +91,67 @@ public class SecurityConfig {
 
                         .requestMatchers(
                                 HttpMethod.POST,
+                                "/api/admin/login",
                                 "/api/customers/activate",
-                                "/api/customers/verify-activation"
-                        ).permitAll()
-                        // Customer login
-                        .requestMatchers(
-                                HttpMethod.POST,
+                                "/api/customers/verify-activation",
                                 "/api/customers/customer-login"
                         ).permitAll()
 
-                        // Customer profile
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/customers/my-profile"
                         ).permitAll()
-// Customer transaction PIN setup
-                                .requestMatchers(
-                                        HttpMethod.POST,
-                                        "/api/customers/transaction-pin"
-                                ).permitAll()
-                        // Customer logout
+
                         .requestMatchers(
                                 HttpMethod.POST,
+                                "/api/customers/transaction-pin",
                                 "/api/customers/customer-logout"
                         ).permitAll()
 
-                        // Customer accounts
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/accounts/my-accounts"
+                                "/api/accounts/my-accounts",
+                                "/api/accounts/lookup/**",
+                                "/api/transactions/customer/history"
                         ).permitAll()
 
-                        // Customer account lookup
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/accounts/lookup/**"
-                        ).permitAll()
-
-                        // Customer transactions
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/transactions/customer/**"
                         ).permitAll()
 
-                        // Customer transaction history
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/transactions/customer/history"
-                        ).permitAll()
-
-                        // Remaining APIs require admin authentication
                         .requestMatchers("/api/**").authenticated()
 
                         .anyRequest().permitAll()
                 )
 
+                .formLogin(form -> form
+                        .loginProcessingUrl("/api/admin/login")
+                        .usernameParameter("username")
+                        .passwordParameter("password")
+                        .successHandler((request, response, authentication) -> {
+                            response.setStatus(HttpServletResponse.SC_OK);
+                            response.setContentType("application/json");
+                            response.getWriter().write(
+                                    "{\"message\":\"Admin login successful\"}"
+                            );
+                        })
+                        .failureHandler((request, response, exception) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json");
+                            response.getWriter().write(
+                                    "{\"message\":\"Invalid username or password\"}"
+                            );
+                        })
+                )
+                .logout(logout -> logout
+                        .logoutUrl("/api/admin/logout")
+                        .invalidateHttpSession(true)
+                        .clearAuthentication(true)
+                        .logoutSuccessHandler((request, response, authentication) -> {
+                            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+                        })
+                )
 
                 .httpBasic(basic -> basic
                         .authenticationEntryPoint((request, response, exception) -> {

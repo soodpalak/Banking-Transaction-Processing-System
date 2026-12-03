@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 
 import "./App.css";
@@ -20,21 +20,65 @@ import {
   apiRequest,
 } from "./services/api";
 
+const API_BASE_URL = "http://localhost:8080";
+
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [customer, setCustomer] = useState(null);
+  const [isRestoring, setIsRestoring] = useState(true);
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const restoreSession = async () => {
+      try {
+        const customerResponse = await fetch(
+          `${API_BASE_URL}/api/customers/my-profile`,
+          { credentials: "include" }
+        );
+
+        if (customerResponse.ok) {
+          const customerData = await customerResponse.json();
+          setCustomer(customerData);
+          return;
+        }
+
+        const adminResponse = await fetch(
+          `${API_BASE_URL}/api/customers`,
+          { credentials: "include" }
+        );
+
+        if (adminResponse.ok) {
+          setIsAuthenticated(true);
+        }
+      } catch (error) {
+        console.error("Session restoration failed:", error);
+      } finally {
+        setIsRestoring(false);
+      }
+    };
+
+    restoreSession();
+  }, []);
 
   const handleCustomerLogin = (customerData) => {
     setCustomer(customerData);
   };
 
-  const handleAdminLogout = () => {
-    clearCredentials();
-    setIsAuthenticated(false);
-    setCustomer(null);
-    navigate("/login", { replace: true });
+  const handleAdminLogout = async () => {
+    try {
+      await fetch(`${API_BASE_URL}/api/admin/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch (error) {
+      console.error("Admin logout request failed:", error);
+    } finally {
+      clearCredentials();
+      setIsAuthenticated(false);
+      setCustomer(null);
+      navigate("/login", { replace: true });
+    }
   };
 
   const handleCustomerLogout = async () => {
@@ -51,6 +95,10 @@ function App() {
       navigate("/login", { replace: true });
     }
   };
+
+  if (isRestoring) {
+    return <div className="app-loading">Restoring session...</div>;
+  }
 
   return (
     <Routes>
