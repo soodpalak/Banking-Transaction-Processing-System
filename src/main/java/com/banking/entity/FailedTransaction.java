@@ -7,7 +7,11 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "FAILED_TRANSACTION")
 public class FailedTransaction {
+    @Column(name = "attempted_source_account_id")
+    private Long attemptedSourceAccountId;
 
+    @Column(name = "attempted_destination_account_id")
+    private Long attemptedDestinationAccountId;
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "failure_id")
@@ -33,6 +37,21 @@ public class FailedTransaction {
     private LocalDateTime failedAt;
 
     public FailedTransaction() {
+    }
+    public Long getAttemptedSourceAccountId() {
+        return attemptedSourceAccountId;
+    }
+
+    public void setAttemptedSourceAccountId(Long attemptedSourceAccountId) {
+        this.attemptedSourceAccountId = attemptedSourceAccountId;
+    }
+
+    public Long getAttemptedDestinationAccountId() {
+        return attemptedDestinationAccountId;
+    }
+
+    public void setAttemptedDestinationAccountId(Long attemptedDestinationAccountId) {
+        this.attemptedDestinationAccountId = attemptedDestinationAccountId;
     }
 
     public Long getFailureId() {

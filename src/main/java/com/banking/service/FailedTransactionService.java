@@ -6,7 +6,8 @@ import com.banking.entity.Account;
 import com.banking.entity.BankTransaction;
 import com.banking.entity.FailedTransaction;
 import com.banking.repository.FailedTransactionRepository;
-
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -20,7 +21,25 @@ public class FailedTransactionService {
     public FailedTransactionService(FailedTransactionRepository failedTransactionRepository) {
         this.failedTransactionRepository = failedTransactionRepository;
     }
+    @Transactional(readOnly = true)
+    public Map<String, Long> getFailureSummary() {
+        Map<String, Long> summary = new LinkedHashMap<>();
 
+        summary.put("INSUFFICIENT_BALANCE", 0L);
+        summary.put("ACCOUNT_INACTIVE", 0L);
+        summary.put("INVALID_AMOUNT", 0L);
+        summary.put("ACCOUNT_NOT_FOUND", 0L);
+        summary.put("INVALID_TRANSACTION", 0L);
+        summary.put("DUPLICATE_TRANSACTION", 0L);
+
+        for (Object[] row : failedTransactionRepository.countFailedTransactionsByCategory()) {
+            String category = (String) row[0];
+            Long count = ((Number) row[1]).longValue();
+            summary.put(category, count);
+        }
+
+        return summary;
+    }
     @Transactional(readOnly = true)
     public Page<FailedTransactionResponse> getFailedTransactions(Pageable pageable) {
 

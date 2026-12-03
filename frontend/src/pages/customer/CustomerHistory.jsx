@@ -18,14 +18,15 @@ function CustomerHistory({
           <p>View your banking transactions.</p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadTransactions}
-          disabled={historyLoading}
-        >
-          <RefreshCw size={16} />
-          {historyLoading ? "Refreshing..." : "Refresh"}
-        </button>
+<button
+  type="button"
+  className="customer-refresh-button"
+  onClick={loadTransactions}
+  disabled={historyLoading}
+>
+  <RefreshCw size={16} />
+  {historyLoading ? "Refreshing..." : "Refresh"}
+</button>
       </div>
 
       <div className="customer-history-card">
@@ -86,29 +87,31 @@ function CustomerHistory({
               </table>
             </div>
 
-            <div className="customer-pagination">
-              <button
-                type="button"
-                onClick={() => onPageChange(currentPage - 1)}
-                disabled={currentPage === 0 || historyLoading}
-              >
-                <ChevronLeft size={17} />
-                Previous
-              </button>
+{totalPages > 1 && (
+  <div className="customer-pagination">
+    <button
+      type="button"
+      onClick={() => onPageChange(currentPage - 1)}
+      disabled={currentPage === 0 || historyLoading}
+    >
+      <ChevronLeft size={17} />
+      Previous
+    </button>
 
-              <span>
-                Page {currentPage + 1} of {Math.max(totalPages, 1)}
-              </span>
+    <span>
+      Page {currentPage + 1} of {totalPages}
+    </span>
 
-              <button
-                type="button"
-                onClick={() => onPageChange(currentPage + 1)}
-                disabled={currentPage + 1 >= totalPages || historyLoading}
-              >
-                Next
-                <ChevronRight size={17} />
-              </button>
-            </div>
+    <button
+      type="button"
+      onClick={() => onPageChange(currentPage + 1)}
+      disabled={currentPage + 1 >= totalPages || historyLoading}
+    >
+      Next
+      <ChevronRight size={17} />
+    </button>
+  </div>
+)}
           </>
         )}
       </div>

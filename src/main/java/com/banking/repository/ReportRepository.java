@@ -30,14 +30,19 @@ public interface ReportRepository
     List<Object[]> findTop10AccountsByTransactionVolume();
 
     // Report 2: Failed transactions grouped by category and reason
+// Report 2: Failed transactions grouped by category
     @Query(value = """
-        SELECT error_category,
-               reason,
-               COUNT(*) AS failure_count
-        FROM FAILED_TRANSACTION
-        GROUP BY error_category, reason
-        ORDER BY failure_count DESC
-        """, nativeQuery = true)
+    SELECT error_category,
+           CASE
+               WHEN error_category = 'INSUFFICIENT_BALANCE'
+                   THEN 'Transaction failed due to insufficient balance'
+               ELSE MAX(reason)
+           END AS reason,
+           COUNT(*) AS failure_count
+    FROM FAILED_TRANSACTION
+    GROUP BY error_category
+    ORDER BY failure_count DESC
+    """, nativeQuery = true)
     List<Object[]> findFailedTransactionsByReason();
 
     // Report 3: Daily successful transaction amount by type

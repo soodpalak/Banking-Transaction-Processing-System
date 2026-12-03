@@ -1476,45 +1476,45 @@
   margin-top: 24px;
 }
 
+
 .failed-summary-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 320px;
-  min-height: 110px;
-  box-sizing: border-box;
-  padding: 22px 24px;
-  margin: 20px 0 24px;
+  width: 300px;
+  min-height: 90px;
+  padding: 14px 20px;
+  margin-bottom: 20px;
   background: #ffffff;
-  border: 1px solid #e4e7ec;
+  border: 1px solid #e2e8f0;
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.04);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .failed-summary-card p {
-  margin: 0 0 10px;
-  color: #667085;
-  font-size: 14px;
-  font-weight: 500;
+  margin: 0 0 6px;
+  color: #64748b;
+  font-size: 13px;
 }
 
 .failed-summary-card h2 {
   margin: 0;
-  color: #19345b;
-  font-size: 28px;
-  font-weight: 700;
+  color: #142d50;
+  font-size: 26px;
 }
 
+
+
 .failed-summary-icon {
-  width: 44px;
-  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
-  background: #feecec;
-  color: #d92d20;
-  font-size: 25px;
+  background: #fff1f0;
+  color: #dc2626;
+  font-size: 23px;
   font-weight: 700;
 }
 
@@ -1527,6 +1527,43 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+.failure-category-grid {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(150px, 1fr)) !important;
+  gap: 14px;
+  width: 100%;
+  min-width: 1000px;
+  margin: 20px 0 24px;
+  overflow: visible;
+}
+
+.failure-category-card {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 115px;
+  padding: 18px 16px;
+  background: #ffffff;
+  border: 1px solid #dce3ed;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(20, 45, 80, 0.06);
+}
+
+.failure-category-card p {
+  min-height: 34px;
+  margin: 0 0 8px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.failure-category-card h2 {
+  margin: 0;
+  color: #142d50;
+  font-size: 25px;
+  font-weight: 700;
+}
+
 
 /* AUDIT LOGS PAGE */
 
@@ -1870,6 +1907,30 @@
 .account-status.blocked {
   background: #fff0f0;
   color: #d14343;
+}
+.customer-refresh-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 20px;
+  background: #1e3a8a;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.customer-refresh-button:hover:not(:disabled) {
+  background: #142d50;
+}
+
+.customer-refresh-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 /* LOGIN TABS */
@@ -4392,4 +4453,55 @@
 }
 .report-accordion-card {
   scroll-margin-top: 100px;
+}
+
+.customers-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.customer-refresh-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  background: #1e3a8a;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.customer-refresh-icon-btn:hover:not(:disabled) {
+  background: #142d50;
+}
+
+.customer-refresh-icon-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.refresh-spinning {
+  animation: refresh-spin 1s linear infinite;
+}
+
+@keyframes refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 600px) {
+  .customers-toolbar-actions {
+    width: 100%;
+  }
+
+  .customers-toolbar-actions .customer-search {
+    flex: 1;
+    min-width: 0;
+  }
 }

@@ -331,21 +331,8 @@ function Customers() {
           </div>
 
 
-<div className="customers-toolbar-actions">
-  <button
-    type="button"
-    className="customer-refresh-btn"
-    onClick={loadCustomers}
-    disabled={loading}
-    title="Refresh customer list"
-  >
-    <RefreshCw
-      size={16}
-      className={loading ? "refresh-spinning" : ""}
-    />
-    Refresh
-  </button>
 
+<div className="customers-toolbar-actions">
   <div className="customer-search">
     <Search size={17} />
 
@@ -356,7 +343,22 @@ function Customers() {
       onChange={(e) => setSearch(e.target.value)}
     />
   </div>
+
+  <button
+    type="button"
+    className="customer-refresh-icon-btn"
+    onClick={loadCustomers}
+    disabled={loading}
+    title="Refresh customer list"
+    aria-label="Refresh customer list"
+  >
+    <RefreshCw
+      size={18}
+      className={loading ? "refresh-spinning" : ""}
+    />
+  </button>
 </div>
+
 
         </div>
 

@@ -117,24 +117,26 @@ function CustomerDashboard({ customer, onLogout }) {
     }
   };
 
-  const loadTransactions = async (page = currentPage) => {
-    try {
-      setHistoryLoading(true);
+const loadTransactions = async (page = currentPage) => {
+  const pageNumber = Number.isInteger(page) ? page : currentPage;
 
-      const data = await apiRequest(
-        `/api/transactions/customer/history?page=${page}&size=30`
-      );
+  try {
+    setHistoryLoading(true);
 
-      setTransactions(data.content || []);
-      setCurrentPage(page);
-      setTotalPages(data.totalPages || 0);
-    } catch (err) {
-      console.error("TRANSACTION HISTORY ERROR:", err);
-      setError("Transaction History: " + err.message);
-    } finally {
-      setHistoryLoading(false);
-    }
-  };
+    const data = await apiRequest(
+      `/api/transactions/customer/history?page=${pageNumber}&size=30`
+    );
+
+    setTransactions(data.content || []);
+    setCurrentPage(pageNumber);
+    setTotalPages(data.totalPages || 0);
+  } catch (err) {
+    console.error("TRANSACTION HISTORY ERROR:", err);
+    setError("Transaction History: " + err.message);
+  } finally {
+    setHistoryLoading(false);
+  }
+};
 
   const handlePageChange = (page) => {
     if (page < 0 || page >= totalPages || historyLoading) {

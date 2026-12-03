@@ -9,11 +9,11 @@ import com.banking.repository.AccountRepository;
 import com.banking.repository.BankTransactionRepository;
 import com.banking.repository.FailedTransactionRepository;
 import com.banking.repository.TransactionAuditRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 
@@ -62,67 +62,94 @@ public class TransactionFailureService {
                 durationMs
         );
 
-        // Do not overwrite an existing transaction.
-        if (bankTransactionRepository.existsById(transactionId)) {
-            logger.info(
-                    "Failed transaction recording skipped: transaction already exists, transactionId={}",
+        if (transactionId == null || transactionId.isBlank()) {
+            logger.warn("Failure recording skipped because transaction ID is missing");
+            return;
+        }
+
+        if (failedTransactionRepository
+                .findByTransaction_TransactionId(transactionId)
+                .isPresent()) {
+
+            logger.warn(
+                    "Failure record already exists for transactionId={}",
                     transactionId
             );
             return;
         }
 
-        BankTransaction transaction = new BankTransaction();
-        transaction.setTransactionId(transactionId);
-        transaction.setType(type);
-        transaction.setAmount(amount);
-        transaction.setStatus("FAILED");
+        BankTransaction transaction =
+                bankTransactionRepository.findById(transactionId).orElse(null);
 
-        if (sourceAccountId != null) {
-            Account source = accountRepository.getReferenceById(sourceAccountId);
-            transaction.setSourceAccount(source);
+        boolean newFailedTransaction = transaction == null;
+
+        if (newFailedTransaction) {
+            transaction = new BankTransaction();
+            transaction.setTransactionId(transactionId);
+            transaction.setType(type);
+            transaction.setAmount(amount);
+            transaction.setStatus("FAILED");
+
+            if (sourceAccountId != null &&
+                    accountRepository.existsById(sourceAccountId)) {
+                Account source = accountRepository.getReferenceById(sourceAccountId);
+                transaction.setSourceAccount(source);
+            }
+
+            if (destinationAccountId != null &&
+                    accountRepository.existsById(destinationAccountId)) {
+                Account destination = accountRepository.getReferenceById(destinationAccountId);
+                transaction.setDestinationAccount(destination);
+            }
+
+            transaction = bankTransactionRepository.saveAndFlush(transaction);
         }
-
-        if (destinationAccountId != null) {
-            Account destination =
-                    accountRepository.getReferenceById(destinationAccountId);
-            transaction.setDestinationAccount(destination);
-        }
-
-        bankTransactionRepository.saveAndFlush(transaction);
 
         FailedTransaction failure = new FailedTransaction();
+        failure.setAttemptedSourceAccountId(sourceAccountId);
+        failure.setAttemptedDestinationAccountId(destinationAccountId);
         failure.setTransaction(transaction);
-        failure.setErrorCategory(
-                errorCategory.substring(0, Math.min(errorCategory.length(), 50))
-        );
-        failure.setReason(
-                reason.substring(0, Math.min(reason.length(), 500))
-        );
-        failure.setHttpStatus(httpStatus);
+        failure.setErrorCategory(limit(errorCategory, 50, "UNKNOWN_ERROR"));
+        failure.setReason(limit(reason, 500, "Transaction failed"));
+        failure.setHttpStatus(httpStatus == null ? 400 : httpStatus);
         failure.setResponseMessage(
-                responseMessage.substring(0, Math.min(responseMessage.length(), 500))
+                limit(responseMessage, 500, "Transaction failed")
         );
-
-        failedTransactionRepository.save(failure);
-
-        TransactionAudit audit = new TransactionAudit();
-        audit.setTransaction(transaction);
-        audit.setEventType("TRANSACTION_FAILED");
-        audit.setThreadName(Thread.currentThread().getName());
-        audit.setDurationMs(durationMs);
-        audit.setDetails(
-                "Category: " + errorCategory +
-                        "; Reason: " + reason
+        logger.info(
+                "FailedTransaction before save: transactionId={}, attemptedSource={}, attemptedDestination={}",
+                transactionId,
+                failure.getAttemptedSourceAccountId(),
+                failure.getAttemptedDestinationAccountId()
         );
+        failedTransactionRepository.saveAndFlush(failure);
 
-        transactionAuditRepository.save(audit);
+        if (newFailedTransaction) {
+            TransactionAudit audit = new TransactionAudit();
+            audit.setTransaction(transaction);
+            audit.setEventType("TRANSACTION_FAILED");
+            audit.setThreadName(Thread.currentThread().getName());
+            audit.setDurationMs(durationMs);
+            audit.setDetails(
+                    "Category: " + limit(errorCategory, 200, "UNKNOWN_ERROR")
+                            + "; Reason: " + limit(reason, 250, "Transaction failed")
+            );
+
+            transactionAuditRepository.save(audit);
+        }
 
         logger.info(
-                "Failed transaction recorded successfully: transactionId={}, errorCategory={}, httpStatus={}, durationMs={}",
+                "Failed transaction recorded successfully: transactionId={}, errorCategory={}, httpStatus={}",
                 transactionId,
                 errorCategory,
-                httpStatus,
-                durationMs
+                httpStatus
         );
+    }
+
+    private String limit(String value, int maxLength, String defaultValue) {
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+
+        return value.substring(0, Math.min(value.length(), maxLength));
     }
 }

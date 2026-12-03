@@ -4,6 +4,7 @@ import { apiRequest } from "../../services/api";
 
 function FailedTransactions() {
   const [transactions, setTransactions] = useState([]);
+  const [summary, setSummary] = useState({});
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -12,6 +13,15 @@ function FailedTransactions() {
   const [error, setError] = useState("");
 
   const pageSize = 50;
+
+  const categories = [
+    { key: "INSUFFICIENT_BALANCE", label: "Insufficient Balance" },
+    { key: "ACCOUNT_INACTIVE", label: "Account Inactive" },
+    { key: "INVALID_AMOUNT", label: "Invalid Amount" },
+    { key: "ACCOUNT_NOT_FOUND", label: "Account Not Found" },
+    { key: "INVALID_TRANSACTION", label: "Invalid Transaction" },
+    { key: "DUPLICATE_TRANSACTION", label: "Duplicate Transaction" }
+  ];
 
   const loadTransactions = async () => {
     try {
@@ -25,6 +35,15 @@ function FailedTransactions() {
       setTransactions(data.content || []);
       setTotalPages(data.totalPages || 0);
       setTotalElements(data.totalElements || 0);
+
+      try {
+        const summaryData = await apiRequest(
+          "/api/failed-transactions/summary"
+        );
+        setSummary(summaryData || {});
+      } catch (summaryError) {
+        console.error("Failed to load failure summary:", summaryError);
+      }
     } catch (err) {
       setError(err.message);
       setTransactions([]);
@@ -98,6 +117,17 @@ function FailedTransactions() {
         <div className="failed-summary-icon">!</div>
       </div>
 
+      <div className="failure-category-grid">
+        {categories.map((category) => (
+          <div className="failure-category-card" key={category.key}>
+            <p>{category.label}</p>
+            <h2>
+              {(summary[category.key] || 0).toLocaleString("en-IN")}
+            </h2>
+          </div>
+        ))}
+      </div>
+
       <div className="search-container">
         <input
           type="text"
@@ -113,7 +143,6 @@ function FailedTransactions() {
         <table>
           <thead>
             <tr>
-{/*               <th>Transaction ID</th> */}
               <th>Type</th>
               <th>Customer</th>
               <th>Account Number</th>
@@ -135,7 +164,6 @@ function FailedTransactions() {
             ) : (
               filteredTransactions.map((t) => (
                 <tr key={t.failureId || t.transactionId}>
-{/*                   <td>{t.transactionId || "—"}</td> */}
                   <td>{t.transactionType || "—"}</td>
                   <td>{getCustomer(t)}</td>
                   <td>{getAccount(t)}</td>
@@ -146,7 +174,7 @@ function FailedTransactions() {
                   </td>
                   <td>
                     <span className="failure-reason">
-                      {t.errorCategory || t.reason || "Unknown"}
+                      {t.errorCategory || "Unknown"}
                     </span>
                   </td>
                   <td>

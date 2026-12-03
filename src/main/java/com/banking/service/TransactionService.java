@@ -70,6 +70,7 @@ public class TransactionService {
 
     // COMMON IDEMPOTENCY CHECK
 
+
     private TransactionResult checkExistingTransaction(
             String transactionId,
             String type,
@@ -105,9 +106,24 @@ public class TransactionService {
 
         if (!sameRequest) {
 
+            long startTimeNanos = System.nanoTime();
+
             logger.warn(
                     "Transaction ID reused with different details: transactionId={}",
                     transactionId
+            );
+
+            registerFailureAfterRollback(
+                    transactionId,
+                    type,
+                    amount,
+                    sourceAccountId,
+                    destinationAccountId,
+                    "DUPLICATE_TRANSACTION",
+                    "Transaction ID was reused with different transaction details",
+                    409,
+                    "Transaction ID already exists with different details",
+                    startTimeNanos
             );
 
             throw new DuplicateResourceException(
@@ -165,6 +181,7 @@ public class TransactionService {
         return new TransactionResult(response, false);
     }
 
+
     // CUSTOMER ACCOUNT OWNERSHIP VALIDATION
 
     private void validateCustomerAccount(
@@ -183,8 +200,9 @@ public class TransactionService {
                     transactionId,
                     type,
                     amount,
-                    null,
-                    null,
+                    "WITHDRAWAL".equals(type) || "TRANSFER".equals(type)
+                            ? accountId : null,
+                    "DEPOSIT".equals(type) ? accountId : null,
                     "ACCOUNT_NOT_FOUND",
                     "Account not found for " + type.toLowerCase(),
                     404,
@@ -311,7 +329,7 @@ public class TransactionService {
                             "DEPOSIT",
                             request.getAmount(),
                             null,
-                            null,
+                            request.getAccountId(),
                             "ACCOUNT_NOT_FOUND",
                             "Account not found for deposit",
                             404,
@@ -448,7 +466,7 @@ public class TransactionService {
                             request.getTransactionId(),
                             "WITHDRAWAL",
                             request.getAmount(),
-                            null,
+                            request.getAccountId(),
                             null,
                             "ACCOUNT_NOT_FOUND",
                             "Account not found for withdrawal",
@@ -586,8 +604,8 @@ public class TransactionService {
                    request.getTransactionId(),
                    "TRANSFER",
                    request.getAmount(),
-                   null,
-                   null,
+                   request.getSourceAccountId(),
+                   request.getDestinationAccountId(),
                    "INVALID_TRANSACTION",
                    "Transfer rejected because source and destination accounts are the same",
                    400,
@@ -626,8 +644,8 @@ public class TransactionService {
                                 request.getTransactionId(),
                                 "TRANSFER",
                                 request.getAmount(),
-                                null,
-                                null,
+                                request.getSourceAccountId(),
+                                request.getDestinationAccountId(),
                                 "ACCOUNT_NOT_FOUND",
                                 "Source account not found for transfer",
                                 404,
@@ -647,8 +665,8 @@ public class TransactionService {
                                 request.getTransactionId(),
                                 "TRANSFER",
                                 request.getAmount(),
-                                null,
-                                null,
+                                request.getSourceAccountId(),
+                                request.getDestinationAccountId(),
                                 "ACCOUNT_NOT_FOUND",
                                 "Destination account not found for transfer",
                                 404,
@@ -670,8 +688,8 @@ public class TransactionService {
                                 request.getTransactionId(),
                                 "TRANSFER",
                                 request.getAmount(),
-                                null,
-                                null,
+                                request.getSourceAccountId(),
+                                request.getDestinationAccountId(),
                                 "ACCOUNT_NOT_FOUND",
                                 "Destination account not found for transfer",
                                 404,
@@ -691,8 +709,8 @@ public class TransactionService {
                                 request.getTransactionId(),
                                 "TRANSFER",
                                 request.getAmount(),
-                                null,
-                                null,
+                                request.getSourceAccountId(),
+                                request.getDestinationAccountId(),
                                 "ACCOUNT_NOT_FOUND",
                                 "Source account not found for transfer",
                                 404,
@@ -832,7 +850,11 @@ public class TransactionService {
 
                     @Override
                     public void afterCompletion(int status) {
-
+                        logger.info(
+                                "Transaction rollback callback triggered: transactionId={}, status={}",
+                                transactionId,
+                                status
+                        );
                         if (status ==
                                 TransactionSynchronization.STATUS_ROLLED_BACK) {
 
@@ -859,6 +881,12 @@ public class TransactionService {
                                         exception
                                 );
                             }
+                        }else {
+                            logger.warn(
+                                    "Failure callback skipped: transactionId={}, status={}",
+                                    transactionId,
+                                    status
+                            );
                         }
                     }
                 }

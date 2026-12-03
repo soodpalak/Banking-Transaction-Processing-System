@@ -26,7 +26,7 @@ function Sidebar() {
         <div className="brand-icon">
           <Wallet size={22} />
         </div>
-        <span>NovaBank</span>
+        <span>FINORA BANK</span>
       </div>
 
       <nav className="sidebar-navigation">
