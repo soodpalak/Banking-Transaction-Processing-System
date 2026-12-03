@@ -46,19 +46,21 @@ public class TransactionService {
     private final FailedTransactionRepository failedTransactionRepository;
     private final TransactionFailureService transactionFailureService;
     private final TransactionAuditRepository transactionAuditRepository;
-
+    private final TransactionPinService transactionPinService;
     public TransactionService(
             AccountRepository accountRepository,
             BankTransactionRepository bankTransactionRepository,
             FailedTransactionRepository failedTransactionRepository,
             TransactionFailureService transactionFailureService,
-            TransactionAuditRepository transactionAuditRepository) {
+            TransactionAuditRepository transactionAuditRepository,
+            TransactionPinService transactionPinService) {
 
         this.accountRepository = accountRepository;
         this.bankTransactionRepository = bankTransactionRepository;
         this.failedTransactionRepository = failedTransactionRepository;
         this.transactionFailureService = transactionFailureService;
         this.transactionAuditRepository = transactionAuditRepository;
+        this.transactionPinService = transactionPinService;
     }
 
     private long calculateDuration(long startTimeNanos) {
@@ -165,17 +167,36 @@ public class TransactionService {
 
     // CUSTOMER ACCOUNT OWNERSHIP VALIDATION
 
-    private void validateCustomerAccount(Long accountId, Long customerId) {
+    private void validateCustomerAccount(
+            Long accountId,
+            Long customerId,
+            String transactionId,
+            String type,
+            BigDecimal amount,
+            long startTimeNanos) {
 
         Account account = accountRepository.findById(accountId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Account not found"
-                ));
+                .orElse(null);
+
+        if (account == null) {
+            registerFailureAfterRollback(
+                    transactionId,
+                    type,
+                    amount,
+                    null,
+                    null,
+                    "ACCOUNT_NOT_FOUND",
+                    "Account not found for " + type.toLowerCase(),
+                    404,
+                    "Account not found",
+                    startTimeNanos
+            );
+
+            throw new ResourceNotFoundException("Account not found");
+        }
 
         if (!account.getCustomer().getCustomerId().equals(customerId)) {
-            throw new ResourceNotFoundException(
-                    "Account not found"
-            );
+            throw new ResourceNotFoundException("Account not found");
         }
     }
 
@@ -184,8 +205,17 @@ public class TransactionService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult depositForCustomer(
             DepositRequest request, Long customerId) {
+        transactionPinService.verifyPin(customerId, request.getPin());
+        validateCustomerAccount(
+                request.getAccountId(),
+                customerId,
+                request.getTransactionId(),
+                "DEPOSIT",
+                request.getAmount(),
+                System.nanoTime()
+        );
 
-        validateCustomerAccount(request.getAccountId(), customerId);
+
 
         return deposit(request);
     }
@@ -195,8 +225,17 @@ public class TransactionService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult withdrawForCustomer(
             WithdrawalRequest request, Long customerId) {
+        transactionPinService.verifyPin(customerId, request.getPin());
+        validateCustomerAccount(
+                request.getAccountId(),
+                customerId,
+                request.getTransactionId(),
+                "WITHDRAWAL",
+                request.getAmount(),
+                System.nanoTime()
+        );
 
-        validateCustomerAccount(request.getAccountId(), customerId);
+
 
         return withdraw(request);
     }
@@ -206,8 +245,17 @@ public class TransactionService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult transferForCustomer(
             TransferRequest request, Long customerId) {
+        transactionPinService.verifyPin(customerId, request.getPin());
+        validateCustomerAccount(
+                request.getSourceAccountId(),
+                customerId,
+                request.getTransactionId(),
+                "TRANSFER",
+                request.getAmount(),
+                System.nanoTime()
+        );
 
-        validateCustomerAccount(request.getSourceAccountId(), customerId);
+
 
         return transfer(request);
     }
@@ -256,6 +304,19 @@ public class TransactionService {
                             "Deposit rejected: account not found, transactionId={}, accountId={}",
                             request.getTransactionId(),
                             request.getAccountId()
+                    );
+
+                    registerFailureAfterRollback(
+                            request.getTransactionId(),
+                            "DEPOSIT",
+                            request.getAmount(),
+                            null,
+                            null,
+                            "ACCOUNT_NOT_FOUND",
+                            "Account not found for deposit",
+                            404,
+                            "Account not found",
+                            startTimeNanos
                     );
 
                     return new ResourceNotFoundException("Account not found");
@@ -383,6 +444,19 @@ public class TransactionService {
                             request.getAccountId()
                     );
 
+                    registerFailureAfterRollback(
+                            request.getTransactionId(),
+                            "WITHDRAWAL",
+                            request.getAmount(),
+                            null,
+                            null,
+                            "ACCOUNT_NOT_FOUND",
+                            "Account not found for withdrawal",
+                            404,
+                            "Account not found",
+                            startTimeNanos
+                    );
+
                     return new ResourceNotFoundException("Account not found");
                 });
 
@@ -504,14 +578,27 @@ public class TransactionService {
             );
         }
 
-        if (Objects.equals(
-                request.getSourceAccountId(),
-                request.getDestinationAccountId())) {
+       if (Objects.equals(
+               request.getSourceAccountId(),
+               request.getDestinationAccountId())) {
 
-            throw new IllegalArgumentException(
-                    "Source and destination accounts cannot be same"
-            );
-        }
+           registerFailureAfterRollback(
+                   request.getTransactionId(),
+                   "TRANSFER",
+                   request.getAmount(),
+                   null,
+                   null,
+                   "INVALID_TRANSACTION",
+                   "Transfer rejected because source and destination accounts are the same",
+                   400,
+                   "Source and destination accounts cannot be same",
+                   startTimeNanos
+           );
+
+           throw new IllegalArgumentException(
+                   "Source and destination accounts cannot be same"
+           );
+       }
 
         TransactionResult existingResult = checkExistingTransaction(
                 request.getTransactionId(),
@@ -534,37 +621,89 @@ public class TransactionService {
 
             sourceAccount = accountRepository
                     .findByIdForUpdate(request.getSourceAccountId())
-                    .orElseThrow(() ->
-                            new ResourceNotFoundException(
-                                    "Source account not found"
-                            )
-                    );
+                    .orElseThrow(() -> {
+                        registerFailureAfterRollback(
+                                request.getTransactionId(),
+                                "TRANSFER",
+                                request.getAmount(),
+                                null,
+                                null,
+                                "ACCOUNT_NOT_FOUND",
+                                "Source account not found for transfer",
+                                404,
+                                "Source account not found",
+                                startTimeNanos
+                        );
+
+                        return new ResourceNotFoundException(
+                                "Source account not found"
+                        );
+                    });
 
             destinationAccount = accountRepository
                     .findByIdForUpdate(request.getDestinationAccountId())
-                    .orElseThrow(() ->
-                            new ResourceNotFoundException(
-                                    "Destination account not found"
-                            )
-                    );
+                    .orElseThrow(() -> {
+                        registerFailureAfterRollback(
+                                request.getTransactionId(),
+                                "TRANSFER",
+                                request.getAmount(),
+                                null,
+                                null,
+                                "ACCOUNT_NOT_FOUND",
+                                "Destination account not found for transfer",
+                                404,
+                                "Destination account not found",
+                                startTimeNanos
+                        );
+
+                        return new ResourceNotFoundException(
+                                "Destination account not found"
+                        );
+                    });
 
         } else {
 
             destinationAccount = accountRepository
                     .findByIdForUpdate(request.getDestinationAccountId())
-                    .orElseThrow(() ->
-                            new ResourceNotFoundException(
-                                    "Destination account not found"
-                            )
-                    );
+                    .orElseThrow(() -> {
+                        registerFailureAfterRollback(
+                                request.getTransactionId(),
+                                "TRANSFER",
+                                request.getAmount(),
+                                null,
+                                null,
+                                "ACCOUNT_NOT_FOUND",
+                                "Destination account not found for transfer",
+                                404,
+                                "Destination account not found",
+                                startTimeNanos
+                        );
+
+                        return new ResourceNotFoundException(
+                                "Destination account not found"
+                        );
+                    });
 
             sourceAccount = accountRepository
                     .findByIdForUpdate(request.getSourceAccountId())
-                    .orElseThrow(() ->
-                            new ResourceNotFoundException(
-                                    "Source account not found"
-                            )
-                    );
+                    .orElseThrow(() -> {
+                        registerFailureAfterRollback(
+                                request.getTransactionId(),
+                                "TRANSFER",
+                                request.getAmount(),
+                                null,
+                                null,
+                                "ACCOUNT_NOT_FOUND",
+                                "Source account not found for transfer",
+                                404,
+                                "Source account not found",
+                                startTimeNanos
+                        );
+
+                        return new ResourceNotFoundException(
+                                "Source account not found"
+                        );
+                    });
         }
 
         // Check again after acquiring both locks.

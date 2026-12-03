@@ -467,6 +467,40 @@ public class CustomerService {
 
 
 
+    @Transactional
+    public void setTransactionPin(Long customerId, String pin) {
+
+        logger.info("Setting transaction PIN: customerId={}", customerId);
+
+        Customer customer = customerRepository.findByIdForUpdate(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Customer not found with ID: " + customerId
+                ));
+
+        if (customer.getActivatedAt() == null
+                || customer.getPasswordHash() == null) {
+            throw new IllegalStateException(
+                    "Customer account must be activated before setting transaction PIN"
+            );
+        }
+
+        if (customer.getTransactionPinHash() != null) {
+            throw new IllegalStateException(
+                    "Transaction PIN has already been set"
+            );
+        }
+
+        customer.setTransactionPinHash(passwordEncoder.encode(pin));
+        customer.setPinAttempts(0);
+        customer.setPinLockedUntil(null);
+        customer.setPinSetAt(LocalDateTime.now());
+
+        customerRepository.save(customer);
+
+        logger.info("Transaction PIN set successfully: customerId={}", customerId);
+    }
+
+
 
     private CustomerResponse convertToResponse(Customer customer) {
 
@@ -487,7 +521,7 @@ public class CustomerService {
         boolean canRegenerate =
                 !isActivated && (attemptsExhausted || codeExpired);
 
-        return new CustomerResponse(
+        CustomerResponse response = new CustomerResponse(
                 customer.getCustomerId(),
                 customer.getFullName(),
                 customer.getEmail(),
@@ -497,6 +531,13 @@ public class CustomerService {
                 null,
                 canRegenerate
         );
+
+        response.setHasTransactionPin(
+                customer.getTransactionPinHash() != null
+        );
+
+        return response;
     }
+
 
 }

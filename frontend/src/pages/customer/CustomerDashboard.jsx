@@ -1,27 +1,32 @@
 
+import { useLocation } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
+import CustomerLayout from "../../components/customer/CustomerLayout";
+import CustomerOverview from "./CustomerOverview";
+import CustomerTransactionPage from "./CustomerTransactionPage";
+import CustomerHistory from "./CustomerHistory";
 import {
   Wallet,
   UserRound,
-  RefreshCw,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Send,
-  History,
-  Search,
-  LogOut,
   Mail,
   Phone,
   X,
   ShieldCheck,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Eye,
+  EyeOff,
+  LockKeyhole
 } from "lucide-react";
 import { apiRequest } from "../../services/api";
 
 function CustomerDashboard({ customer, onLogout }) {
+  const location = useLocation();
+
   const [accounts, setAccounts] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [profile, setProfile] = useState(customer || null);
 
   const [loading, setLoading] = useState(true);
@@ -34,12 +39,21 @@ function CustomerDashboard({ customer, onLogout }) {
   const [transactionMessage, setTransactionMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [showNewPin, setShowNewPin] = useState(false);
+  const [showConfirmPin, setShowConfirmPin] = useState(false);
+  const [pinLoading, setPinLoading] = useState(false);
+  const [pinError, setPinError] = useState("");
+  const [pinMessage, setPinMessage] = useState("");
+
   const submittingRef = useRef(false);
   const pendingTransactionRef = useRef(null);
 
   const [pendingTransaction, setPendingTransaction] = useState(null);
+  const [transactionPin, setTransactionPin] = useState("");
+  const [showTransactionPin, setShowTransactionPin] = useState(false);
 
-  const [activeTab, setActiveTab] = useState("deposit");
   const [showProfile, setShowProfile] = useState(false);
 
   const [depositForm, setDepositForm] = useState({
@@ -76,7 +90,6 @@ function CustomerDashboard({ customer, onLogout }) {
     return account?.accountNumber || "Account";
   };
 
-  // Load customer profile
   const loadProfile = async () => {
     try {
       setProfileLoading(true);
@@ -90,7 +103,6 @@ function CustomerDashboard({ customer, onLogout }) {
     }
   };
 
-  // Load customer accounts
   const loadAccounts = async () => {
     try {
       setLoading(true);
@@ -105,16 +117,17 @@ function CustomerDashboard({ customer, onLogout }) {
     }
   };
 
-  // Load transaction history
-  const loadTransactions = async () => {
+  const loadTransactions = async (page = currentPage) => {
     try {
       setHistoryLoading(true);
 
       const data = await apiRequest(
-        "/api/transactions/customer/history?page=0&size=20"
+        `/api/transactions/customer/history?page=${page}&size=30`
       );
 
       setTransactions(data.content || []);
+      setCurrentPage(page);
+      setTotalPages(data.totalPages || 0);
     } catch (err) {
       console.error("TRANSACTION HISTORY ERROR:", err);
       setError("Transaction History: " + err.message);
@@ -123,14 +136,20 @@ function CustomerDashboard({ customer, onLogout }) {
     }
   };
 
-  // Initial dashboard loading
+  const handlePageChange = (page) => {
+    if (page < 0 || page >= totalPages || historyLoading) {
+      return;
+    }
+
+    loadTransactions(page);
+  };
+
   useEffect(() => {
     loadProfile();
     loadAccounts();
-    loadTransactions();
+    loadTransactions(0);
   }, []);
 
-  // Refresh complete customer dashboard
   const refreshCustomerDashboard = async () => {
     if (refreshing) return;
 
@@ -151,11 +170,11 @@ function CustomerDashboard({ customer, onLogout }) {
   const generateTransactionId = () =>
     `CUST-${crypto.randomUUID()}`;
 
-  // Submit transaction
   const submitTransaction = async (
     endpoint,
     payload,
-    transactionId
+    transactionId,
+    pin
   ) => {
     if (submittingRef.current) return false;
 
@@ -170,7 +189,8 @@ function CustomerDashboard({ customer, onLogout }) {
         method: "POST",
         body: JSON.stringify({
           transactionId,
-          ...payload
+          ...payload,
+          pin
         })
       });
 
@@ -194,7 +214,6 @@ function CustomerDashboard({ customer, onLogout }) {
     }
   };
 
-  // Open transaction confirmation
   const openTransactionConfirmation = (transaction) => {
     if (submittingRef.current) return;
 
@@ -205,7 +224,6 @@ function CustomerDashboard({ customer, onLogout }) {
 
     const previousTransaction = pendingTransactionRef.current;
 
-    // Reuse same ID when retrying the same failed transaction
     if (
       previousTransaction &&
       previousTransaction.endpoint === transaction.endpoint &&
@@ -225,43 +243,46 @@ function CustomerDashboard({ customer, onLogout }) {
     setPendingTransaction(transactionWithId);
   };
 
-  // Cancel confirmation
   const cancelTransactionConfirmation = () => {
     if (submittingRef.current) return;
 
     pendingTransactionRef.current = null;
     setPendingTransaction(null);
+    setTransactionPin("");
+    setShowTransactionPin(false);
+    setTransactionError("");
   };
 
-  // Confirm transaction
   const confirmTransaction = async () => {
     const transaction = pendingTransactionRef.current;
 
     if (!transaction || submittingRef.current) return;
 
+    if (!/^[0-9]{4}$/.test(transactionPin)) {
+      setTransactionError("Please enter your 4-digit transaction PIN.");
+      return;
+    }
+
     const success = await submitTransaction(
       transaction.endpoint,
       transaction.payload,
-      transaction.transactionId
+      transaction.transactionId,
+      transactionPin
     );
 
-    setPendingTransaction(null);
+    setTransactionPin("");
+    setShowTransactionPin(false);
 
     if (success) {
       pendingTransactionRef.current = null;
+      setPendingTransaction(null);
 
       if (transaction.type === "DEPOSIT") {
-        setDepositForm({
-          accountId: "",
-          amount: ""
-        });
+        setDepositForm({ accountId: "", amount: "" });
       }
 
       if (transaction.type === "WITHDRAWAL") {
-        setWithdrawForm({
-          accountId: "",
-          amount: ""
-        });
+        setWithdrawForm({ accountId: "", amount: "" });
       }
 
       if (transaction.type === "TRANSFER") {
@@ -277,7 +298,6 @@ function CustomerDashboard({ customer, onLogout }) {
     }
   };
 
-  // Deposit validation
   const handleDeposit = (event) => {
     event.preventDefault();
 
@@ -302,7 +322,6 @@ function CustomerDashboard({ customer, onLogout }) {
     });
   };
 
-  // Withdrawal validation
   const handleWithdrawal = (event) => {
     event.preventDefault();
 
@@ -327,7 +346,6 @@ function CustomerDashboard({ customer, onLogout }) {
     });
   };
 
-  // Verify recipient account
   const lookupRecipient = async () => {
     const accountNumber =
       transferForm.destinationAccountNumber.trim();
@@ -362,7 +380,6 @@ function CustomerDashboard({ customer, onLogout }) {
     }
   };
 
-  // Transfer validation
   const handleTransfer = (event) => {
     event.preventDefault();
 
@@ -404,6 +421,47 @@ function CustomerDashboard({ customer, onLogout }) {
     });
   };
 
+  const handleSetTransactionPin = async (event) => {
+    event.preventDefault();
+
+    setPinError("");
+    setPinMessage("");
+
+    if (!/^[0-9]{4}$/.test(newPin)) {
+      setPinError("PIN must contain exactly 4 digits.");
+      return;
+    }
+
+    if (newPin !== confirmPin) {
+      setPinError("PIN and Confirm PIN do not match.");
+      return;
+    }
+
+    try {
+      setPinLoading(true);
+
+      await apiRequest("/api/customers/transaction-pin", {
+        method: "POST",
+        body: JSON.stringify({
+          pin: newPin
+        })
+      });
+
+      setProfile((previous) => ({
+        ...previous,
+        hasTransactionPin: true
+      }));
+
+      setNewPin("");
+      setConfirmPin("");
+      setPinMessage("Transaction PIN set successfully!");
+    } catch (err) {
+      setPinError(err.message || "Unable to set transaction PIN.");
+    } finally {
+      setPinLoading(false);
+    }
+  };
+
   const handleLogout = async () => {
     await onLogout();
   };
@@ -420,733 +478,628 @@ function CustomerDashboard({ customer, onLogout }) {
     TRANSFER: "Please verify the recipient and transfer details."
   };
 
+  const pageContent = (() => {
+    if (location.pathname === "/customer") {
+      return (
+        <CustomerOverview
+          profile={profile}
+          customer={customer}
+          accounts={accounts}
+          transactions={transactions}
+          loading={loading}
+          historyLoading={historyLoading}
+          refreshing={refreshing}
+          error={error}
+          refreshCustomerDashboard={refreshCustomerDashboard}
+          loadTransactions={loadTransactions}
+          formatMoney={formatMoney}
+        />
+      );
+    }
+
+    if (
+      location.pathname === "/customer/deposit" ||
+      location.pathname === "/customer/withdraw" ||
+      location.pathname === "/customer/transfer"
+    ) {
+      const tab = location.pathname.split("/").pop();
+
+      return (
+        <CustomerTransactionPage
+          activeTab={tab}
+          accounts={accounts}
+          depositForm={depositForm}
+          setDepositForm={setDepositForm}
+          withdrawForm={withdrawForm}
+          setWithdrawForm={setWithdrawForm}
+          transferForm={transferForm}
+          setTransferForm={setTransferForm}
+          recipient={recipient}
+          setRecipient={setRecipient}
+          lookupLoading={lookupLoading}
+          lookupRecipient={lookupRecipient}
+          handleDeposit={handleDeposit}
+          handleWithdrawal={handleWithdrawal}
+          handleTransfer={handleTransfer}
+          submitting={submitting}
+          transactionError={transactionError}
+          transactionMessage={transactionMessage}
+          setTransactionError={setTransactionError}
+          setTransactionMessage={setTransactionMessage}
+        />
+      );
+    }
+
+    if (location.pathname === "/customer/history") {
+      return (
+        <CustomerHistory
+          transactions={transactions}
+          historyLoading={historyLoading}
+          loadTransactions={loadTransactions}
+          formatMoney={formatMoney}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+        />
+      );
+    }
+
+    return null;
+  })();
+
   return (
-    <div className="customer-dashboard">
+    <CustomerLayout
+      customer={customer}
+      onLogout={handleLogout}
+      onProfileClick={() => setShowProfile(true)}
+    >
+      <>
+        {pageContent}
 
-      {/* Welcome Header */}
-      <div className="customer-welcome">
-        <div>
-          <h1>
-            Welcome, {profile?.fullName || customer?.fullName}
-          </h1>
-          <p>Manage your accounts and banking transactions.</p>
-        </div>
-
-        <div className="customer-profile">
-          <button
-            type="button"
-            className="customer-profile-button"
-            onClick={() => setShowProfile(true)}
-          >
-            <UserRound size={21} />
-            <span>My Profile</span>
-          </button>
-
-          <button
-            type="button"
-            className="customer-logout-button"
-            onClick={handleLogout}
-          >
-            <LogOut size={18} />
-            <span>Logout</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Profile Popup */}
-      {showProfile && (
-        <div className="customer-profile-overlay">
-          <div className="customer-profile-modal">
-            <div className="customer-profile-modal-header">
-              <div>
-                <h2>My Profile</h2>
-                <p>Your registered customer details</p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowProfile(false)}
-                aria-label="Close profile"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {profileLoading ? (
-              <p>Loading profile...</p>
-            ) : profile ? (
-              <div className="customer-profile-details">
-                <div className="profile-avatar">
-                  <UserRound size={30} />
-                </div>
-
-                <h3>{profile.fullName}</h3>
-                <p>Customer ID: {profile.customerId}</p>
-
-                <div className="profile-detail-row">
-                  <Mail size={19} />
-                  <div>
-                    <span>Email Address</span>
-                    <strong>{profile.email || "Not available"}</strong>
-                  </div>
-                </div>
-
-                <div className="profile-detail-row">
-                  <Phone size={19} />
-                  <div>
-                    <span>Phone Number</span>
-                    <strong>{profile.phone || "Not available"}</strong>
-                  </div>
-                </div>
-
-                <div className="profile-detail-row">
-                  <Wallet size={19} />
-                  <div>
-                    <span>Member Since</span>
-                    <strong>
-                      {profile.createdAt
-                        ? new Date(profile.createdAt).toLocaleDateString("en-IN")
-                        : "Not available"}
-                    </strong>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p>Unable to load profile details.</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* General Loading Errors */}
-      {error && (
-        <div className="customer-alert error" role="alert">
-          <AlertCircle size={18} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Accounts */}
-      <div className="customer-section-heading">
-        <div>
-          <h2>My Accounts</h2>
-          <p>View your account details and available balances.</p>
-        </div>
-
-        <button
-          type="button"
-          onClick={refreshCustomerDashboard}
-          disabled={refreshing}
-        >
-          <RefreshCw size={16} />
-          {refreshing ? "Refreshing..." : "Refresh"}
-        </button>
-      </div>
-
-      {loading ? (
-        <p>Loading your accounts...</p>
-      ) : accounts.length === 0 ? (
-        <p>No accounts found.</p>
-      ) : (
-        <div className="customer-account-grid">
-          {accounts.map((account) => (
-            <div
-              className="customer-account-card"
-              key={account.accountId}
-            >
-              <div className="customer-account-icon">
-                <Wallet size={24} />
-              </div>
-
-              <p>Account Number</p>
-              <h3>{account.accountNumber}</h3>
-
-              <p>Available Balance</p>
-              <h2>₹{formatMoney(account.balance)}</h2>
-
-              <span
-                className={`account-status ${account.status?.toLowerCase()}`}
-              >
-                {account.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Banking Services */}
-      <div className="customer-section-heading">
-        <div>
-          <h2>Banking Services</h2>
-          <p>Make deposits, withdrawals and transfers.</p>
-        </div>
-      </div>
-
-      <div className="customer-tabs">
-        <button
-          type="button"
-          className={activeTab === "deposit" ? "active" : ""}
-          onClick={() => {
-            setActiveTab("deposit");
-            setTransactionError("");
-            setTransactionMessage("");
-          }}
-        >
-          <ArrowDownToLine size={17} />
-          Deposit
-        </button>
-
-        <button
-          type="button"
-          className={activeTab === "withdraw" ? "active" : ""}
-          onClick={() => {
-            setActiveTab("withdraw");
-            setTransactionError("");
-            setTransactionMessage("");
-          }}
-        >
-          <ArrowUpFromLine size={17} />
-          Withdraw
-        </button>
-
-        <button
-          type="button"
-          className={activeTab === "transfer" ? "active" : ""}
-          onClick={() => {
-            setActiveTab("transfer");
-            setTransactionError("");
-            setTransactionMessage("");
-          }}
-        >
-          <Send size={17} />
-          Transfer
-        </button>
-      </div>
-
-      <div className="customer-form-card">
-
-        {/* Deposit Form */}
-        {activeTab === "deposit" && (
-          <form onSubmit={handleDeposit}>
-            <h3>Deposit Money</h3>
-            <p>Add money to one of your active accounts.</p>
-
-            <label>Select Account</label>
-            <select
-              value={depositForm.accountId}
-              onChange={(e) =>
-                setDepositForm({
-                  ...depositForm,
-                  accountId: e.target.value
-                })
-              }
-              required
-            >
-              <option value="">Choose account</option>
-
-              {accounts
-                .filter((account) => account.status === "ACTIVE")
-                .map((account) => (
-                  <option
-                    key={account.accountId}
-                    value={account.accountId}
-                  >
-                    {account.accountNumber}
-                  </option>
-                ))}
-            </select>
-
-            <label>Amount (₹)</label>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              placeholder="Enter amount"
-              value={depositForm.amount}
-              onChange={(e) =>
-                setDepositForm({
-                  ...depositForm,
-                  amount: e.target.value
-                })
-              }
-              required
-            />
-
-            <button type="submit" disabled={submitting}>
-              <ArrowDownToLine size={17} />
-              Deposit Money
-            </button>
-          </form>
-        )}
-
-        {/* Withdrawal Form */}
-        {activeTab === "withdraw" && (
-          <form onSubmit={handleWithdrawal}>
-            <h3>Withdraw Money</h3>
-            <p>Withdraw money from your active account.</p>
-
-            <label>Select Account</label>
-            <select
-              value={withdrawForm.accountId}
-              onChange={(e) =>
-                setWithdrawForm({
-                  ...withdrawForm,
-                  accountId: e.target.value
-                })
-              }
-              required
-            >
-              <option value="">Choose account</option>
-
-              {accounts
-                .filter((account) => account.status === "ACTIVE")
-                .map((account) => (
-                  <option
-                    key={account.accountId}
-                    value={account.accountId}
-                  >
-                    {account.accountNumber}
-                  </option>
-                ))}
-            </select>
-
-            <label>Amount (₹)</label>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              placeholder="Enter amount"
-              value={withdrawForm.amount}
-              onChange={(e) =>
-                setWithdrawForm({
-                  ...withdrawForm,
-                  amount: e.target.value
-                })
-              }
-              required
-            />
-
-            <button type="submit" disabled={submitting}>
-              <ArrowUpFromLine size={17} />
-              Withdraw Money
-            </button>
-          </form>
-        )}
-
-        {/* Transfer Form */}
-        {activeTab === "transfer" && (
-          <form onSubmit={handleTransfer}>
-            <h3>Transfer Money</h3>
-            <p>Transfer funds to another active bank account.</p>
-
-            <label>From Account</label>
-            <select
-              value={transferForm.sourceAccountId}
-              onChange={(e) =>
-                setTransferForm({
-                  ...transferForm,
-                  sourceAccountId: e.target.value
-                })
-              }
-              required
-            >
-              <option value="">Choose your account</option>
-
-              {accounts
-                .filter((account) => account.status === "ACTIVE")
-                .map((account) => (
-                  <option
-                    key={account.accountId}
-                    value={account.accountId}
-                  >
-                    {account.accountNumber}
-                  </option>
-                ))}
-            </select>
-
-            <label>Recipient Account Number</label>
-
-            <div className="customer-lookup-row">
-              <input
-                type="text"
-                placeholder="Enter recipient account number"
-                value={transferForm.destinationAccountNumber}
-                onChange={(e) => {
-                  setTransferForm({
-                    ...transferForm,
-                    destinationAccountNumber: e.target.value,
-                    destinationAccountId: ""
-                  });
-
-                  setRecipient(null);
-                }}
-                required
-              />
-
-              <button
-                type="button"
-                onClick={lookupRecipient}
-                disabled={lookupLoading}
-              >
-                <Search size={17} />
-                {lookupLoading ? "Checking..." : "Verify"}
-              </button>
-            </div>
-
-            {recipient && (
-              <div className="recipient-confirmation">
-                <strong>Recipient verified</strong>
-                <p>{recipient.customerName}</p>
-                <span>{recipient.accountNumber}</span>
-              </div>
-            )}
-
-            <label>Amount (₹)</label>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              placeholder="Enter amount"
-              value={transferForm.amount}
-              onChange={(e) =>
-                setTransferForm({
-                  ...transferForm,
-                  amount: e.target.value
-                })
-              }
-              required
-            />
-
-            <button
-              type="submit"
-              disabled={submitting || !recipient}
-            >
-              <Send size={17} />
-              Transfer Money
-            </button>
-          </form>
-        )}
-
-        {/* Transaction Result Messages */}
-        {transactionError && (
-          <div className="customer-alert error" role="alert">
-            <AlertCircle size={18} />
-            <span>{transactionError}</span>
-          </div>
-        )}
-
-        {transactionMessage && (
-          <div className="customer-alert success" role="status">
-            <CheckCircle2 size={18} />
-            <span>{transactionMessage}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Transaction History */}
-      <div className="customer-section-heading">
-        <div>
-          <h2>Recent Transactions</h2>
-          <p>Your latest banking transactions.</p>
-        </div>
-
-        <button
-          type="button"
-          onClick={loadTransactions}
-          disabled={historyLoading}
-        >
-          <RefreshCw size={16} />
-          {historyLoading ? "Refreshing..." : "Refresh"}
-        </button>
-      </div>
-
-      <div className="customer-history-card">
-        <div className="customer-history-title">
-          <History size={20} />
-          <h3>Transaction History</h3>
-        </div>
-
-        {historyLoading ? (
-          <p>Loading transactions...</p>
-        ) : transactions.length === 0 ? (
-          <p>No transactions found.</p>
-        ) : (
-          <div className="customer-table-wrapper">
-            <table className="customer-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Account Details</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Date & Time</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {transactions.map((transaction) => (
-                  <tr key={transaction.transactionId}>
-                    <td>{transaction.type}</td>
-
-                    <td>
-                      {transaction.type === "DEPOSIT"
-                        ? transaction.destinationAccountNumber || "-"
-                        : transaction.type === "WITHDRAWAL"
-                        ? transaction.sourceAccountNumber || "-"
-                        : `${transaction.sourceAccountNumber || "-"} → ${transaction.destinationAccountNumber || "-"}`}
-                    </td>
-
-                    <td>₹{formatMoney(transaction.amount)}</td>
-
-                    <td>
-                      <span
-                        className={`account-status ${transaction.status?.toLowerCase()}`}
-                      >
-                        {transaction.status}
-                      </span>
-                    </td>
-
-                    <td>
-                      {transaction.createdAt
-                        ? new Date(transaction.createdAt).toLocaleString("en-IN")
-                        : "-"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Transaction Confirmation Modal */}
-      {pendingTransaction && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "rgba(15, 23, 42, 0.65)",
-            backdropFilter: "blur(5px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "20px"
-          }}
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: "440px",
-              background: "#ffffff",
-              borderRadius: "20px",
-              padding: "30px",
-              boxShadow: "0 25px 70px rgba(0,0,0,0.25)",
-              position: "relative"
-            }}
-          >
-            <button
-              type="button"
-              onClick={cancelTransactionConfirmation}
-              disabled={submitting}
-              aria-label="Close confirmation"
-              style={{
-                position: "absolute",
-                right: "18px",
-                top: "18px",
-                border: "none",
-                background: "#f1f5f9",
-                borderRadius: "50%",
-                width: "34px",
-                height: "34px",
-                display: "grid",
-                placeItems: "center",
-                cursor: submitting ? "not-allowed" : "pointer",
-                color: "#475569"
-              }}
-            >
-              <X size={19} />
-            </button>
-
+        {/* Mandatory First-Time PIN Setup */}
+        {!profileLoading &&
+          profile &&
+          profile.hasTransactionPin === false && (
             <div
               style={{
-                width: "62px",
-                height: "62px",
-                borderRadius: "18px",
-                background: "#eff6ff",
-                color: "#2563eb",
-                display: "grid",
-                placeItems: "center",
-                marginBottom: "20px"
+                position: "fixed",
+                inset: 0,
+                zIndex: 10000,
+                background: "rgba(15, 23, 42, 0.75)",
+                backdropFilter: "blur(6px)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "20px"
               }}
             >
-              <ShieldCheck size={32} />
-            </div>
-
-            <h2
-              style={{
-                fontSize: "23px",
-                color: "#0f172a",
-                margin: "0 0 8px"
-              }}
-            >
-              {transactionTitle[pendingTransaction.type]}
-            </h2>
-
-            <p
-              style={{
-                color: "#64748b",
-                fontSize: "14px",
-                lineHeight: 1.6,
-                margin: "0 0 22px"
-              }}
-            >
-              {transactionDescription[pendingTransaction.type]}
-            </p>
-
-            <div
-              style={{
-                background: "#f8fafc",
-                border: "1px solid #e2e8f0",
-                borderRadius: "14px",
-                padding: "18px",
-                marginBottom: "22px"
-              }}
-            >
-              {pendingTransaction.type === "DEPOSIT" && (
-                <div style={{ marginBottom: "15px" }}>
-                  <span style={{ color: "#64748b", fontSize: "12px" }}>
-                    Deposit To
-                  </span>
-
-                  <div style={{ color: "#0f172a", fontWeight: 600 }}>
-                    {getAccountNumber(pendingTransaction.payload.accountId)}
-                  </div>
-                </div>
-              )}
-
-              {pendingTransaction.type === "WITHDRAWAL" && (
-                <div style={{ marginBottom: "15px" }}>
-                  <span style={{ color: "#64748b", fontSize: "12px" }}>
-                    Withdraw From
-                  </span>
-
-                  <div style={{ color: "#0f172a", fontWeight: 600 }}>
-                    {getAccountNumber(pendingTransaction.payload.accountId)}
-                  </div>
-                </div>
-              )}
-
-              {pendingTransaction.type === "TRANSFER" && (
-                <>
-                  <div style={{ marginBottom: "15px" }}>
-                    <span style={{ color: "#64748b", fontSize: "12px" }}>
-                      From Account
-                    </span>
-
-                    <div style={{ color: "#0f172a", fontWeight: 600 }}>
-                      {getAccountNumber(
-                        pendingTransaction.payload.sourceAccountId
-                      )}
-                    </div>
-                  </div>
-
-                  <div style={{ marginBottom: "15px" }}>
-                    <span style={{ color: "#64748b", fontSize: "12px" }}>
-                      Recipient
-                    </span>
-
-                    <div style={{ color: "#0f172a", fontWeight: 600 }}>
-                      {recipient?.customerName || "Verified recipient"}
-                    </div>
-
-                    <div style={{ color: "#64748b", fontSize: "13px" }}>
-                      {recipient?.accountNumber || ""}
-                    </div>
-                  </div>
-                </>
-              )}
-
               <div
                 style={{
-                  borderTop: "1px solid #e2e8f0",
-                  paddingTop: "15px"
+                  width: "100%",
+                  maxWidth: "440px",
+                  background: "#ffffff",
+                  borderRadius: "20px",
+                  padding: "30px",
+                  boxShadow: "0 25px 70px rgba(0,0,0,0.25)"
                 }}
               >
-                <span style={{ color: "#64748b", fontSize: "12px" }}>
-                  Transaction Amount
-                </span>
-
                 <div
                   style={{
-                    fontSize: "27px",
-                    fontWeight: 700,
-                    color: "#0f172a",
-                    marginTop: "4px"
+                    width: "60px",
+                    height: "60px",
+                    borderRadius: "18px",
+                    background: "#eff6ff",
+                    color: "#2563eb",
+                    display: "grid",
+                    placeItems: "center",
+                    marginBottom: "20px"
                   }}
                 >
-                  ₹{formatMoney(pendingTransaction.payload.amount)}
+                  <LockKeyhole size={30} />
                 </div>
+
+                <h2 style={{ color: "#0f172a", margin: "0 0 8px" }}>
+                  Set Your Transaction PIN
+                </h2>
+
+                <p style={{ color: "#64748b", fontSize: "14px", lineHeight: 1.6 }}>
+                  Create a 4-digit PIN to securely authorize your deposits,
+                  withdrawals and money transfers. This PIN can only be set once.
+                </p>
+
+                <form onSubmit={handleSetTransactionPin}>
+                  <label>Transaction PIN</label>
+
+                  <div style={{ position: "relative", marginBottom: "16px" }}>
+                    <input
+                      type={showNewPin ? "text" : "password"}
+                      inputMode="numeric"
+                      maxLength={4}
+                      placeholder="Enter 4-digit PIN"
+                      value={newPin}
+                      onChange={(e) =>
+                        setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+                      }
+                      required
+                      style={{ width: "100%", paddingRight: "45px" }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPin(!showNewPin)}
+                      aria-label={showNewPin ? "Hide PIN" : "Show PIN"}
+                      style={{
+                        position: "absolute",
+                        right: "12px",
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        border: "none",
+                        background: "transparent",
+                        cursor: "pointer",
+                        color: "#64748b"
+                      }}
+                    >
+                      {showNewPin ? <EyeOff size={19} /> : <Eye size={19} />}
+                    </button>
+                  </div>
+
+                  <label>Confirm Transaction PIN</label>
+
+                  <div style={{ position: "relative", marginBottom: "16px" }}>
+                    <input
+                      type={showConfirmPin ? "text" : "password"}
+                      inputMode="numeric"
+                      maxLength={4}
+                      placeholder="Re-enter 4-digit PIN"
+                      value={confirmPin}
+                      onChange={(e) =>
+                        setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+                      }
+                      required
+                      style={{ width: "100%", paddingRight: "45px" }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPin(!showConfirmPin)}
+                      aria-label={showConfirmPin ? "Hide PIN" : "Show PIN"}
+                      style={{
+                        position: "absolute",
+                        right: "12px",
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        border: "none",
+                        background: "transparent",
+                        cursor: "pointer",
+                        color: "#64748b"
+                      }}
+                    >
+                      {showConfirmPin ? <EyeOff size={19} /> : <Eye size={19} />}
+                    </button>
+                  </div>
+
+                  {pinError && (
+                    <div className="customer-alert error" role="alert">
+                      <AlertCircle size={18} />
+                      <span>{pinError}</span>
+                    </div>
+                  )}
+
+                  {pinMessage && (
+                    <div className="customer-alert success" role="status">
+                      <CheckCircle2 size={18} />
+                      <span>{pinMessage}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={
+                      pinLoading ||
+                      newPin.length !== 4 ||
+                      confirmPin.length !== 4
+                    }
+                    style={{
+                      width: "100%",
+                      padding: "13px",
+                      marginTop: "10px",
+                      border: "none",
+                      borderRadius: "10px",
+                      background: pinLoading ? "#94a3b8" : "#2563eb",
+                      color: "#ffffff",
+                      fontWeight: 600,
+                      cursor: pinLoading ? "not-allowed" : "pointer"
+                    }}
+                  >
+                    {pinLoading ? "Setting PIN..." : "Set Transaction PIN"}
+                  </button>
+                </form>
               </div>
             </div>
+          )}
 
+        {/* Profile Popup */}
+        {showProfile && (
+          <div className="customer-profile-overlay">
+            <div className="customer-profile-modal">
+              <div className="customer-profile-modal-header">
+                <div>
+                  <h2>My Profile</h2>
+                  <p>Your registered customer details</p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowProfile(false)}
+                  aria-label="Close profile"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {profileLoading ? (
+                <p>Loading profile...</p>
+              ) : profile ? (
+                <div className="customer-profile-details">
+                  <div className="profile-avatar">
+                    <UserRound size={30} />
+                  </div>
+
+                  <h3>{profile.fullName}</h3>
+                  <p>Customer ID: {profile.customerId}</p>
+
+                  <div className="profile-detail-row">
+                    <Mail size={19} />
+                    <div>
+                      <span>Email Address</span>
+                      <strong>{profile.email || "Not available"}</strong>
+                    </div>
+                  </div>
+
+                  <div className="profile-detail-row">
+                    <Phone size={19} />
+                    <div>
+                      <span>Phone Number</span>
+                      <strong>{profile.phone || "Not available"}</strong>
+                    </div>
+                  </div>
+
+                  <div className="profile-detail-row">
+                    <Wallet size={19} />
+                    <div>
+                      <span>Member Since</span>
+                      <strong>
+                        {profile.createdAt
+                          ? new Date(profile.createdAt).toLocaleDateString("en-IN")
+                          : "Not available"}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="profile-detail-row">
+                    <ShieldCheck size={19} />
+                    <div>
+                      <span>Security Settings</span>
+                      <strong
+                        style={{
+                          color: profile.hasTransactionPin ? "#16a34a" : "#d97706"
+                        }}
+                      >
+                        {profile.hasTransactionPin
+                          ? "Transaction PIN Active"
+                          : "Transaction PIN Not Set"}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p>Unable to load profile details.</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* General Error */}
+        {error && (
+          <div className="customer-alert error" role="alert">
+            <AlertCircle size={18} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Transaction Confirmation Modal */}
+        {pendingTransaction && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 9999,
+              background: "rgba(15, 23, 42, 0.65)",
+              backdropFilter: "blur(5px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "20px"
+            }}
+          >
             <div
               style={{
-                display: "flex",
-                gap: "10px"
+                width: "100%",
+                maxWidth: "440px",
+                background: "#ffffff",
+                borderRadius: "20px",
+                padding: "30px",
+                boxShadow: "0 25px 70px rgba(0,0,0,0.25)",
+                position: "relative"
               }}
             >
               <button
                 type="button"
                 onClick={cancelTransactionConfirmation}
                 disabled={submitting}
+                aria-label="Close confirmation"
                 style={{
-                  flex: 1,
-                  padding: "13px",
-                  borderRadius: "10px",
-                  border: "1px solid #cbd5e1",
-                  background: "#ffffff",
-                  color: "#334155",
-                  fontWeight: 600,
-                  cursor: submitting ? "not-allowed" : "pointer"
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={confirmTransaction}
-                disabled={submitting}
-                style={{
-                  flex: 1,
-                  padding: "13px",
-                  borderRadius: "10px",
+                  position: "absolute",
+                  right: "18px",
+                  top: "18px",
                   border: "none",
-                  background: submitting ? "#94a3b8" : "#2563eb",
-                  color: "#ffffff",
-                  fontWeight: 600,
-                  cursor: submitting ? "not-allowed" : "pointer"
+                  background: "#f1f5f9",
+                  borderRadius: "50%",
+                  width: "34px",
+                  height: "34px",
+                  display: "grid",
+                  placeItems: "center",
+                  cursor: submitting ? "not-allowed" : "pointer",
+                  color: "#475569"
                 }}
               >
-                {submitting ? "Processing..." : "Confirm"}
+                <X size={19} />
               </button>
-            </div>
 
-            <p
-              style={{
-                textAlign: "center",
-                fontSize: "11px",
-                color: "#94a3b8",
-                margin: "16px 0 0"
-              }}
-            >
-              Please verify the details before confirming.
-            </p>
+              <div
+                style={{
+                  width: "62px",
+                  height: "62px",
+                  borderRadius: "18px",
+                  background: "#eff6ff",
+                  color: "#2563eb",
+                  display: "grid",
+                  placeItems: "center",
+                  marginBottom: "20px"
+                }}
+              >
+                <ShieldCheck size={32} />
+              </div>
+
+              <h2
+                style={{
+                  fontSize: "23px",
+                  color: "#0f172a",
+                  margin: "0 0 8px"
+                }}
+              >
+                {transactionTitle[pendingTransaction.type]}
+              </h2>
+
+              <p
+                style={{
+                  color: "#64748b",
+                  fontSize: "14px",
+                  lineHeight: 1.6,
+                  margin: "0 0 22px"
+                }}
+              >
+                {transactionDescription[pendingTransaction.type]}
+              </p>
+
+              <div
+                style={{
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "14px",
+                  padding: "18px",
+                  marginBottom: "22px"
+                }}
+              >
+                {pendingTransaction.type === "DEPOSIT" && (
+                  <div style={{ marginBottom: "15px" }}>
+                    <span style={{ color: "#64748b", fontSize: "12px" }}>
+                      Deposit To
+                    </span>
+
+                    <div style={{ color: "#0f172a", fontWeight: 600 }}>
+                      {getAccountNumber(pendingTransaction.payload.accountId)}
+                    </div>
+                  </div>
+                )}
+
+                {pendingTransaction.type === "WITHDRAWAL" && (
+                  <div style={{ marginBottom: "15px" }}>
+                    <span style={{ color: "#64748b", fontSize: "12px" }}>
+                      Withdraw From
+                    </span>
+
+                    <div style={{ color: "#0f172a", fontWeight: 600 }}>
+                      {getAccountNumber(pendingTransaction.payload.accountId)}
+                    </div>
+                  </div>
+                )}
+
+                {pendingTransaction.type === "TRANSFER" && (
+                  <>
+                    <div style={{ marginBottom: "15px" }}>
+                      <span style={{ color: "#64748b", fontSize: "12px" }}>
+                        From Account
+                      </span>
+
+                      <div style={{ color: "#0f172a", fontWeight: 600 }}>
+                        {getAccountNumber(
+                          pendingTransaction.payload.sourceAccountId
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ marginBottom: "15px" }}>
+                      <span style={{ color: "#64748b", fontSize: "12px" }}>
+                        Recipient
+                      </span>
+
+                      <div style={{ color: "#0f172a", fontWeight: 600 }}>
+                        {recipient?.customerName || "Verified recipient"}
+                      </div>
+
+                      <div style={{ color: "#64748b", fontSize: "13px" }}>
+                        {recipient?.accountNumber || ""}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div
+                  style={{
+                    borderTop: "1px solid #e2e8f0",
+                    paddingTop: "15px"
+                  }}
+                >
+                  <span style={{ color: "#64748b", fontSize: "12px" }}>
+                    Transaction Amount
+                  </span>
+
+                  <div
+                    style={{
+                      fontSize: "27px",
+                      fontWeight: 700,
+                      color: "#0f172a",
+                      marginTop: "4px"
+                    }}
+                  >
+                    ₹{formatMoney(pendingTransaction.payload.amount)}
+                  </div>
+                </div>
+              </div>
+
+              {/* Transaction PIN */}
+              <div style={{ marginBottom: "22px" }}>
+                <label
+                  style={{
+                    display: "block",
+                    color: "#334155",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    marginBottom: "8px"
+                  }}
+                >
+                  Enter Transaction PIN
+                </label>
+
+                <div style={{ position: "relative" }}>
+                  <input
+                    type={showTransactionPin ? "text" : "password"}
+                    inputMode="numeric"
+                    maxLength={4}
+                    placeholder="Enter your 4-digit PIN"
+                    value={transactionPin}
+                    onChange={(e) => {
+                      setTransactionPin(
+                        e.target.value.replace(/\D/g, "").slice(0, 4)
+                      );
+                      setTransactionError("");
+                    }}
+                    style={{
+                      width: "100%",
+                      padding: "13px 45px 13px 14px",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "10px",
+                      fontSize: "15px",
+                      boxSizing: "border-box"
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setShowTransactionPin(!showTransactionPin)}
+                    aria-label={showTransactionPin ? "Hide PIN" : "Show PIN"}
+                    style={{
+                      position: "absolute",
+                      right: "12px",
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      border: "none",
+                      background: "transparent",
+                      color: "#64748b",
+                      cursor: "pointer"
+                    }}
+                  >
+                    {showTransactionPin ? <EyeOff size={19} /> : <Eye size={19} />}
+                  </button>
+                </div>
+
+                {transactionError && (
+                  <div
+                    style={{
+                      color: "#dc2626",
+                      fontSize: "12px",
+                      marginTop: "7px"
+                    }}
+                  >
+                    {transactionError}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: "flex", gap: "10px" }}>
+                <button
+                  type="button"
+                  onClick={cancelTransactionConfirmation}
+                  disabled={submitting}
+                  style={{
+                    flex: 1,
+                    padding: "13px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    color: "#334155",
+                    fontWeight: 600,
+                    cursor: submitting ? "not-allowed" : "pointer"
+                  }}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={confirmTransaction}
+                  disabled={submitting || transactionPin.length !== 4}
+                  style={{
+                    flex: 1,
+                    padding: "13px",
+                    borderRadius: "10px",
+                    border: "none",
+                    background: submitting ? "#94a3b8" : "#2563eb",
+                    color: "#ffffff",
+                    fontWeight: 600,
+                    cursor: submitting ? "not-allowed" : "pointer"
+                  }}
+                >
+                  {submitting ? "Processing..." : "Confirm"}
+                </button>
+              </div>
+
+              <p
+                style={{
+                  textAlign: "center",
+                  fontSize: "11px",
+                  color: "#94a3b8",
+                  margin: "16px 0 0"
+                }}
+              >
+                Please verify the details before confirming.
+              </p>
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </>
+    </CustomerLayout>
   );
 }
 

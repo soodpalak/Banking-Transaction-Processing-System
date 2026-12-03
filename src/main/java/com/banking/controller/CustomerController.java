@@ -10,7 +10,7 @@ import com.banking.dto.CustomerActivationVerificationRequest;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpServletRequest;
-
+import com.banking.dto.CustomerPinRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -91,6 +91,26 @@ public class CustomerController {
 
         return customerService.getCustomerById(customerId);
     }
+
+    @PostMapping("/transaction-pin")
+    public ResponseEntity<String> setTransactionPin(
+            @Valid @RequestBody CustomerPinRequest request,
+            HttpSession session) {
+
+        Long customerId = (Long) session.getAttribute("CUSTOMER_ID");
+
+        if (customerId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Customer login required"
+            );
+        }
+
+        customerService.setTransactionPin(customerId, request.getPin());
+
+        return ResponseEntity.ok("Transaction PIN set successfully");
+    }
+
 
     @PostMapping("/customer-logout")
     public ResponseEntity<Void> customerLogout(HttpSession session) {

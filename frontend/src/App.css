@@ -4140,3 +4140,256 @@
   outline: 2px solid #527ba5;
   outline-offset: 2px;
 }
+
+/* Customer portal layout */
+.customer-app-layout {
+  width: 100%;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+.customer-app-layout .customer-sidebar {
+  flex: 0 0 260px;
+  min-height: 100vh;
+}
+
+.customer-app-layout .main-content {
+  min-width: 0;
+  flex: 1;
+  overflow-x: hidden;
+}
+
+.customer-page-content {
+  width: 100%;
+  min-width: 0;
+  padding: 28px 32px;
+  box-sizing: border-box;
+}
+
+/* Customer topbar */
+.customer-topbar {
+  min-height: 82px;
+  height: 82px;
+  padding: 0 32px;
+  position: relative;
+  z-index: 20;
+  box-sizing: border-box;
+}
+
+.customer-topbar-left h2,
+.customer-topbar .topbar-left h2 {
+  margin: 0;
+  color: #19345c;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+
+/* Profile button */
+.customer-topbar-right,
+.customer-topbar .topbar-right {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.customer-topbar-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 13px;
+  border: 1px solid #e1e7f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #263b5b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.customer-topbar-profile:hover {
+  background: #f5f8fd;
+  border-color: #b9cbe4;
+}
+
+.customer-topbar-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #eaf1fc;
+  color: #24569a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.customer-topbar-name {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Profile dropdown */
+.customer-profile-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 190px;
+  padding: 7px;
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(20, 45, 80, 0.14);
+  z-index: 50;
+}
+
+.customer-profile-dropdown button {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #344765;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.customer-profile-dropdown button:hover {
+  background: #f0f5fc;
+  color: #1e579d;
+}
+
+.customer-profile-dropdown button:last-child {
+  color: #d34b4b;
+}
+
+.customer-profile-dropdown button:last-child:hover {
+  background: #fff1f1;
+}
+
+/* Customer sidebar links */
+.customer-sidebar .sidebar-link {
+  text-decoration: none;
+}
+
+/* Responsive customer portal */
+@media (max-width: 768px) {
+  .customer-app-layout .customer-sidebar {
+    flex-basis: 76px;
+  }
+
+  .customer-page-content {
+    padding: 22px 18px;
+  }
+
+  .customer-topbar {
+    padding: 0 18px;
+  }
+}
+
+@media (max-width: 480px) {
+  .customer-page-content {
+    padding: 18px 12px;
+  }
+
+  .customer-topbar-name {
+    display: none;
+  }
+}
+
+/* Reports accordion layout */
+.report-accordion-card {
+  background: #ffffff;
+  border: 1px solid #e5eaf1;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(20, 45, 80, 0.035);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.report-accordion-card:hover {
+  border-color: #c7d5e7;
+  box-shadow: 0 5px 15px rgba(20, 45, 80, 0.07);
+}
+
+.report-accordion-header {
+  width: 100%;
+  min-height: 86px;
+  padding: 19px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border: none;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.report-accordion-heading h3 {
+  margin: 0;
+  color: #19345c;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.report-accordion-heading p {
+  margin: 7px 0 0;
+  color: #758197;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.report-accordion-arrow {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 9px;
+  background: #f1f5fb;
+  color: #315783;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.25s ease, background 0.2s ease;
+}
+
+.report-accordion-arrow.expanded {
+  transform: rotate(180deg);
+  background: #e5edf8;
+}
+
+.report-accordion-header:hover .report-accordion-arrow {
+  background: #e5edf8;
+}
+
+.report-accordion-content {
+  padding: 4px 22px 24px;
+  border-top: 1px solid #edf0f5;
+}
+
+@media (max-width: 600px) {
+  .report-accordion-header {
+    padding: 16px;
+  }
+
+  .report-accordion-content {
+    padding: 4px 14px 18px;
+  }
+
+  .report-accordion-heading h3 {
+    font-size: 14px;
+  }
+}
+.report-accordion-card {
+  scroll-margin-top: 100px;
+}

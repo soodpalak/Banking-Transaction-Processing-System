@@ -20,7 +20,14 @@ public class WithdrawalRequest {
     @NotNull(message = "Amount is required")
     @DecimalMin(value = "0.01", message = "Amount must be greater than zero")
     private BigDecimal amount;
+    private String pin;
+    public String getPin() {
+        return pin;
+    }
 
+    public void setPin(String pin) {
+        this.pin = pin;
+    }
     public WithdrawalRequest() {
     }
 

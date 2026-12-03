@@ -71,7 +71,7 @@ function App() {
       />
 
       <Route
-        path="/customer"
+        path="/customer/*"
         element={
           customer ? (
             <CustomerDashboard

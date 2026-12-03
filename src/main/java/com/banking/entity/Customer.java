@@ -36,6 +36,17 @@ public class Customer {
 
     @Column(name = "activation_attempts", nullable = false)
     private int activationAttempts = 0;
+    @Column(name = "transaction_pin_hash", length = 255)
+    private String transactionPinHash;
+
+    @Column(name = "pin_attempts", nullable = false)
+    private int pinAttempts = 0;
+
+    @Column(name = "pin_locked_until")
+    private LocalDateTime pinLockedUntil;
+
+    @Column(name = "pin_set_at")
+    private LocalDateTime pinSetAt;
 
     @Column(name = "activated_at")
     private LocalDateTime activatedAt;
@@ -116,5 +127,36 @@ public class Customer {
 
     public void setActivatedAt(LocalDateTime activatedAt) {
         this.activatedAt = activatedAt;
+    }
+    public String getTransactionPinHash() {
+        return transactionPinHash;
+    }
+
+    public void setTransactionPinHash(String transactionPinHash) {
+        this.transactionPinHash = transactionPinHash;
+    }
+
+    public int getPinAttempts() {
+        return pinAttempts;
+    }
+
+    public void setPinAttempts(int pinAttempts) {
+        this.pinAttempts = pinAttempts;
+    }
+
+    public LocalDateTime getPinLockedUntil() {
+        return pinLockedUntil;
+    }
+
+    public void setPinLockedUntil(LocalDateTime pinLockedUntil) {
+        this.pinLockedUntil = pinLockedUntil;
+    }
+
+    public LocalDateTime getPinSetAt() {
+        return pinSetAt;
+    }
+
+    public void setPinSetAt(LocalDateTime pinSetAt) {
+        this.pinSetAt = pinSetAt;
     }
 }

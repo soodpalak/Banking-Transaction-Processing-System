@@ -105,7 +105,11 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/customers/my-profile"
                         ).permitAll()
-
+// Customer transaction PIN setup
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/customers/transaction-pin"
+                                ).permitAll()
                         // Customer logout
                         .requestMatchers(
                                 HttpMethod.POST,

@@ -47,6 +47,29 @@ public class GlobalExceptionHandler {
                 .status(httpStatus)
                 .body(response);
     }
+    @ExceptionHandler(TransactionPinException.class)
+    public ResponseEntity<Map<String, Object>> handleTransactionPin(
+            TransactionPinException exception) {
+
+        HttpStatus status = exception.getStatus();
+
+        logger.warn(
+                "Transaction PIN verification failed: status={}, message={}",
+                status.value(),
+                exception.getMessage()
+        );
+
+        Map<String, Object> response = Map.of(
+                "timestamp", LocalDateTime.now(),
+                "status", status.value(),
+                "error", status.getReasonPhrase(),
+                "message", exception.getMessage()
+        );
+
+        return ResponseEntity
+                .status(status)
+                .body(response);
+    }
 
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<Map<String, Object>> handleDuplicateResource(

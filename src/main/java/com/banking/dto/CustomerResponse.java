@@ -13,7 +13,7 @@ public class CustomerResponse {
     private String accountNumber;
     private String activationCode;
     private boolean canRegenerateActivationCode;
-
+    private boolean hasTransactionPin;
     public CustomerResponse() {
     }
 
@@ -75,6 +75,13 @@ public class CustomerResponse {
         this.accountNumber = accountNumber;
         this.activationCode = activationCode;
         this.canRegenerateActivationCode = canRegenerateActivationCode;
+    }
+    public boolean isHasTransactionPin() {
+        return hasTransactionPin;
+    }
+
+    public void setHasTransactionPin(boolean hasTransactionPin) {
+        this.hasTransactionPin = hasTransactionPin;
     }
 
     public Long getCustomerId() {

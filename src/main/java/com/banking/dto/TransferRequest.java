@@ -12,7 +12,14 @@ public class TransferRequest {
 
     @NotBlank(message = "Transaction ID is required")
     private String transactionId;
+    private String pin;
+    public String getPin() {
+        return pin;
+    }
 
+    public void setPin(String pin) {
+        this.pin = pin;
+    }
     @NotNull(message = "Source account ID is required")
     @Positive(message = "Source account ID must be positive")
     private Long sourceAccountId;
