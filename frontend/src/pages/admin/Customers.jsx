@@ -15,8 +15,12 @@ import {
 import { apiRequest } from "../../services/api";
 
 function Customers() {
-  const [customers, setCustomers] = useState([]);
-  const [search, setSearch] = useState("");
+const [customers, setCustomers] = useState([]);
+const [search, setSearch] = useState("");
+const [page, setPage] = useState(0);
+const [pageSize, setPageSize] = useState(10);
+const [totalCustomers, setTotalCustomers] = useState(0);
+const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -30,35 +34,39 @@ function Customers() {
     phone: "",
   });
 
-  const loadCustomers = async () => {
-    try {
-      setLoading(true);
-      setError("");
+const loadCustomers = async () => {
+  try {
+    setLoading(true);
+    setError("");
 
-      const data = await apiRequest("/api/customers");
-      console.log("Customer API Response:", data);
-      setCustomers(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadCustomers();
-  }, []);
-
-  const filteredCustomers = customers.filter((customer) => {
-    const value = search.toLowerCase();
-
-    return (
-      customer.fullName?.toLowerCase().includes(value) ||
-      customer.email?.toLowerCase().includes(value) ||
-      customer.phone?.includes(value) ||
-      String(customer.customerId).includes(value)
+    const data = await apiRequest(
+      `/api/customers/page?page=${page}&size=${pageSize}&search=${encodeURIComponent(search)}`
     );
-  });
+
+    setCustomers(data.content || []);
+    setTotalCustomers(data.totalElements || 0);
+    setTotalPages(data.totalPages || 0);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+};
+
+useEffect(() => {
+  loadCustomers();
+}, [page, pageSize, search]);
+
+//   const filteredCustomers = customers.filter((customer) => {
+//     const value = search.toLowerCase();
+//
+//     return (
+//       customer.fullName?.toLowerCase().includes(value) ||
+//       customer.email?.toLowerCase().includes(value) ||
+//       customer.phone?.includes(value) ||
+//       String(customer.customerId).includes(value)
+//     );
+//   });
 
   const openAddForm = () => {
     setEditingCustomer(null);
@@ -318,7 +326,8 @@ function Customers() {
 
           <div>
             <p>Total Customers</p>
-            <h3>{customers.length}</h3>
+{/*             <h3>{customers.length}</h3> */}
+ <h3>{totalCustomers}</h3>
           </div>
         </div>
       </section>
@@ -340,7 +349,11 @@ function Customers() {
       type="text"
       placeholder="Search customers..."
       value={search}
-      onChange={(e) => setSearch(e.target.value)}
+//       onChange={(e) => setSearch(e.target.value)}
+onChange={(e) => {
+  setSearch(e.target.value);
+  setPage(0);
+}}
     />
   </div>
 
@@ -381,14 +394,14 @@ function Customers() {
               </thead>
 
               <tbody>
-                {filteredCustomers.length === 0 ? (
+                {customers.length === 0 ? (
                   <tr>
                     <td colSpan="6" className="customer-message">
                       No customers found.
                     </td>
                   </tr>
                 ) : (
-                  filteredCustomers.map((customer) => (
+                  customers.map((customer)=> (
                     <tr key={customer.customerId}>
                       <td>#{customer.customerId}</td>
 
@@ -439,9 +452,62 @@ function Customers() {
           </div>
         )}
 
-        <div className="customer-table-footer">
-          Showing {filteredCustomers.length} of {customers.length} customers
-        </div>
+<div
+  className="customer-table-footer"
+  style={{
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "12px",
+  }}
+>
+  <span>
+    Showing{" "}
+    {totalCustomers === 0 ? 0 : page * pageSize + 1}
+    {" - "}
+    {Math.min((page + 1) * pageSize, totalCustomers)}
+    {" of "}
+    {totalCustomers} customers
+  </span>
+
+  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+    <label htmlFor="customer-page-size">Rows per page:</label>
+
+    <select
+      id="customer-page-size"
+      value={pageSize}
+      onChange={(e) => {
+        setPageSize(Number(e.target.value));
+        setPage(0);
+      }}
+    >
+      <option value={10}>10</option>
+      <option value={20}>20</option>
+      <option value={50}>50</option>
+    </select>
+
+    <button
+      type="button"
+      onClick={() => setPage((current) => current - 1)}
+      disabled={page === 0 || loading}
+    >
+      Previous
+    </button>
+
+    <span>
+      Page {totalPages === 0 ? 0 : page + 1} of {totalPages}
+    </span>
+
+    <button
+      type="button"
+      onClick={() => setPage((current) => current + 1)}
+      disabled={page + 1 >= totalPages || loading}
+    >
+      Next
+    </button>
+  </div>
+</div>
       </section>
 
       {showForm && (

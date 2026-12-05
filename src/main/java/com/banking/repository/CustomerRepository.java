@@ -7,6 +7,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 
 import java.util.Optional;
 
@@ -21,4 +24,20 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     Optional<Customer> findByIdForUpdate(
             @Param("customerId") Long customerId
     );
+    @Query("""
+    SELECT c FROM Customer c
+    WHERE (
+        :search = ''
+        OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
+        OR LOWER(c.email) LIKE LOWER(CONCAT('%', :search, '%'))
+        OR c.phone LIKE CONCAT('%', :search, '%')
+        OR (:customerId IS NOT NULL AND c.customerId = :customerId)
+    )
+    """)
+    Page<Customer> searchCustomers(
+            @Param("search") String search,
+            @Param("customerId") Long customerId,
+            Pageable pageable
+    );
+
 }

@@ -29,7 +29,9 @@ public class FailedTransactionController {
     @GetMapping
     public ResponseEntity<Page<FailedTransactionResponse>> getFailedTransactions(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "") String category,
+            @RequestParam(defaultValue = "") String search) {
 
         if (page < 0 || size < 1 || size > 100) {
             return ResponseEntity.badRequest().build();
@@ -42,7 +44,9 @@ public class FailedTransactionController {
         );
 
         return ResponseEntity.ok(
-                failedTransactionService.getFailedTransactions(pageable)
+                failedTransactionService.getFailedTransactions(
+                        category, search, pageable
+                )
         );
     }
     @GetMapping("/summary")

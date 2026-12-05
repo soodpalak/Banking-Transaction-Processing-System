@@ -3253,7 +3253,7 @@
 
 @media (max-width: 600px) {
   .report-history-search input,
-  .report-customer-results,
+  .report-customer-results,f
   .report-selected-customer {
     max-width: 100%;
   }

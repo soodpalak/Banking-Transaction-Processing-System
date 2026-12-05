@@ -12,8 +12,8 @@ function Transactions() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const pageSize = 50;
-
+// const pageSize = 50;
+const [pageSize, setPageSize] = useState(10);
   const loadTransactions = async () => {
     try {
       setLoading(true);
@@ -45,7 +45,7 @@ function Transactions() {
 
   useEffect(() => {
     loadTransactions();
-  }, [type, page, search]);
+  }, [type, page, search, pageSize]);
 
   const handleTypeChange = (selectedType) => {
     setType(selectedType);
@@ -189,27 +189,67 @@ function Transactions() {
       </div>
 
       {/* Pagination */}
-      <div className="pagination">
-        <button
-          className="secondary-button"
-          disabled={page === 0 || loading}
-          onClick={() => setPage((prev) => prev - 1)}
-        >
-          Previous
-        </button>
+<div
+  className="pagination"
+  style={{
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "12px",
+  }}
+>
+  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+    <span>Rows per page:</span>
 
-        <span>
-          Page {totalPages === 0 ? 0 : page + 1} of {totalPages}
-        </span>
+    <select
+      value={pageSize}
+      onChange={(e) => {
+        setPageSize(Number(e.target.value));
+        setPage(0);
+      }}
+      style={{ padding: "7px 10px", borderRadius: "6px" }}
+    >
+      <option value={10}>10</option>
+      <option value={20}>20</option>
+      <option value={50}>50</option>
+    </select>
+  </div>
 
-        <button
-          className="secondary-button"
-          disabled={page + 1 >= totalPages || loading}
-          onClick={() => setPage((prev) => prev + 1)}
-        >
-          Next
-        </button>
-      </div>
+  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+    <span>
+      {totalElements === 0
+        ? "0 transactions"
+        : `Showing ${page * pageSize + 1}–${Math.min(
+            (page + 1) * pageSize,
+            totalElements
+          )} of ${totalElements}`}
+    </span>
+
+    <button
+      className="secondary-button"
+      disabled={page === 0 || loading}
+      onClick={() => setPage((prev) => prev - 1)}
+    >
+      Previous
+    </button>
+
+    <span>
+      Page {totalPages === 0 ? 0 : page + 1} of {totalPages}
+    </span>
+
+    <button
+      className="secondary-button"
+      disabled={page + 1 >= totalPages || loading}
+      onClick={() => setPage((prev) => prev + 1)}
+    >
+      Next
+    </button>
+  </div>
+</div>
+
+
+
     </div>
   );
 }

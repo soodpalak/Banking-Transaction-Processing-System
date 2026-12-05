@@ -7,6 +7,8 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.util.Optional;
 import java.util.List;
 
@@ -28,6 +30,20 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     Optional<Account> findByAccountIdAndCustomer_CustomerId(
             Long accountId,
             Long customerId
+    );
+    @Query("""
+    SELECT a FROM Account a
+    WHERE (
+        :search = ''
+        OR LOWER(a.accountNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+        OR LOWER(a.customer.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
+        OR (:customerId IS NOT NULL AND a.customer.customerId = :customerId)
+    )
+    """)
+    Page<Account> searchAccounts(
+            @Param("search") String search,
+            @Param("customerId") Long customerId,
+            Pageable pageable
     );
 
 }

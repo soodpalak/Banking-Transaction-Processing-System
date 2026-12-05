@@ -151,6 +151,33 @@ const loadTransactions = async (page = currentPage) => {
     loadAccounts();
     loadTransactions(0);
   }, []);
+useEffect(() => {
+  setTransactionError("");
+  setTransactionMessage("");
+
+  setDepositForm({
+    accountId: "",
+    amount: ""
+  });
+
+  setWithdrawForm({
+    accountId: "",
+    amount: ""
+  });
+
+  setTransferForm({
+    sourceAccountId: "",
+    destinationAccountNumber: "",
+    destinationAccountId: "",
+    amount: ""
+  });
+
+  setRecipient(null);
+  setTransactionPin("");
+  setShowTransactionPin(false);
+  setPendingTransaction(null);
+  pendingTransactionRef.current = null;
+}, [location.pathname]);
 
   const refreshCustomerDashboard = async () => {
     if (refreshing) return;
@@ -172,49 +199,53 @@ const loadTransactions = async (page = currentPage) => {
   const generateTransactionId = () =>
     `CUST-${crypto.randomUUID()}`;
 
-  const submitTransaction = async (
-    endpoint,
-    payload,
-    transactionId,
-    pin
-  ) => {
-    if (submittingRef.current) return false;
+ const submitTransaction = async (
+   endpoint,
+   payload,
+   transactionId,
+   pin
+ ) => {
+   if (submittingRef.current) return { success: false };
 
-    submittingRef.current = true;
+   submittingRef.current = true;
 
-    try {
-      setSubmitting(true);
-      setTransactionError("");
-      setTransactionMessage("");
+   try {
+     setSubmitting(true);
+     setTransactionError("");
+     setTransactionMessage("");
 
-      await apiRequest(endpoint, {
-        method: "POST",
-        body: JSON.stringify({
-          transactionId,
-          ...payload,
-          pin
-        })
-      });
+     await apiRequest(endpoint, {
+       method: "POST",
+       body: JSON.stringify({
+         transactionId,
+         ...payload,
+         pin
+       })
+     });
 
-      setTransactionMessage("Transaction completed successfully!");
+     setTransactionMessage("Transaction completed successfully!");
 
-      await Promise.all([
-        loadAccounts(),
-        loadTransactions()
-      ]);
+     await Promise.all([
+       loadAccounts(),
+       loadTransactions()
+     ]);
 
-      return true;
-    } catch (err) {
-      setTransactionError(
-        err.message || "Transaction could not be completed."
-      );
+     return { success: true };
+   } catch (err) {
+     const errorMessage =
+       err.message || "Transaction could not be completed.";
 
-      return false;
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
-  };
+     setTransactionError(errorMessage);
+
+     return {
+       success: false,
+       errorMessage
+     };
+   } finally {
+     submittingRef.current = false;
+     setSubmitting(false);
+   }
+ };
 
   const openTransactionConfirmation = (transaction) => {
     if (submittingRef.current) return;
@@ -255,50 +286,62 @@ const loadTransactions = async (page = currentPage) => {
     setTransactionError("");
   };
 
-  const confirmTransaction = async () => {
-    const transaction = pendingTransactionRef.current;
+const confirmTransaction = async () => {
+  const transaction = pendingTransactionRef.current;
 
-    if (!transaction || submittingRef.current) return;
+  if (!transaction || submittingRef.current) return;
 
-    if (!/^[0-9]{4}$/.test(transactionPin)) {
-      setTransactionError("Please enter your 4-digit transaction PIN.");
-      return;
-    }
+  if (!/^[0-9]{4}$/.test(transactionPin)) {
+    setTransactionError("Please enter your 4-digit transaction PIN.");
+    return;
+  }
 
-    const success = await submitTransaction(
-      transaction.endpoint,
-      transaction.payload,
-      transaction.transactionId,
-      transactionPin
-    );
+  const result = await submitTransaction(
+    transaction.endpoint,
+    transaction.payload,
+    transaction.transactionId,
+    transactionPin
+  );
 
-    setTransactionPin("");
-    setShowTransactionPin(false);
+  setTransactionPin("");
+  setShowTransactionPin(false);
 
-    if (success) {
+  if (!result.success) {
+    const isInsufficientBalance =
+      result.errorMessage?.toLowerCase().includes("insufficient balance");
+
+    if (isInsufficientBalance) {
       pendingTransactionRef.current = null;
       setPendingTransaction(null);
-
-      if (transaction.type === "DEPOSIT") {
-        setDepositForm({ accountId: "", amount: "" });
-      }
-
-      if (transaction.type === "WITHDRAWAL") {
-        setWithdrawForm({ accountId: "", amount: "" });
-      }
-
-      if (transaction.type === "TRANSFER") {
-        setTransferForm({
-          sourceAccountId: "",
-          destinationAccountNumber: "",
-          destinationAccountId: "",
-          amount: ""
-        });
-
-        setRecipient(null);
-      }
     }
-  };
+
+    // Incorrect PIN: modal remains open.
+    // Insufficient balance: modal closes.
+    return;
+  }
+
+  pendingTransactionRef.current = null;
+  setPendingTransaction(null);
+
+  if (transaction.type === "DEPOSIT") {
+    setDepositForm({ accountId: "", amount: "" });
+  }
+
+  if (transaction.type === "WITHDRAWAL") {
+    setWithdrawForm({ accountId: "", amount: "" });
+  }
+
+  if (transaction.type === "TRANSFER") {
+    setTransferForm({
+      sourceAccountId: "",
+      destinationAccountNumber: "",
+      destinationAccountId: "",
+      amount: ""
+    });
+
+    setRecipient(null);
+  }
+};
 
   const handleDeposit = (event) => {
     event.preventDefault();

@@ -8,6 +8,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
 import com.banking.dto.AccountLookupResponse;
 @RestController
@@ -24,7 +29,17 @@ public class AccountController {
     public List<AccountResponse> getAllAccounts() {
         return accountService.getAllAccounts();
     }
-
+    @GetMapping("/page")
+    public Page<AccountResponse> getAccountsPage(
+            @RequestParam(defaultValue = "") String search,
+            @PageableDefault(
+                    size = 10,
+                    sort = "createdAt",
+                    direction = Sort.Direction.DESC
+            ) Pageable pageable
+    ) {
+        return accountService.getAccountsPage(search, pageable);
+    }
     @GetMapping("/{id}")
     public AccountResponse getAccountById(
             @PathVariable Long id) {

@@ -13,6 +13,8 @@ import com.banking.exception.ResourceNotFoundException;
 import com.banking.repository.AccountRepository;
 import com.banking.repository.CustomerRepository;
 import com.banking.repository.AccountNumberSequenceRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import com.banking.dto.AccountLookupResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +59,26 @@ public class AccountService {
         logger.info("Successfully fetched {} accounts", accounts.size());
 
         return accounts;
+    }
+    @Transactional(readOnly = true)
+    public Page<AccountResponse> getAccountsPage(String search, Pageable pageable) {
+
+        String searchValue = search == null ? "" : search.trim();
+
+        Long customerId = null;
+
+        if (!searchValue.isEmpty() && searchValue.matches("\\d+")) {
+            try {
+                customerId = Long.parseLong(searchValue);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        return accountRepository.searchAccounts(
+                searchValue,
+                customerId,
+                pageable
+        ).map(this::convertToResponse);
     }
 
     @Transactional(readOnly = true)

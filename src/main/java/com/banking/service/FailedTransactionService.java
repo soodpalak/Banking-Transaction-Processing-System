@@ -21,16 +21,10 @@ public class FailedTransactionService {
     public FailedTransactionService(FailedTransactionRepository failedTransactionRepository) {
         this.failedTransactionRepository = failedTransactionRepository;
     }
+
     @Transactional(readOnly = true)
     public Map<String, Long> getFailureSummary() {
         Map<String, Long> summary = new LinkedHashMap<>();
-
-        summary.put("INSUFFICIENT_BALANCE", 0L);
-        summary.put("ACCOUNT_INACTIVE", 0L);
-        summary.put("INVALID_AMOUNT", 0L);
-        summary.put("ACCOUNT_NOT_FOUND", 0L);
-        summary.put("INVALID_TRANSACTION", 0L);
-        summary.put("DUPLICATE_TRANSACTION", 0L);
 
         for (Object[] row : failedTransactionRepository.countFailedTransactionsByCategory()) {
             String category = (String) row[0];
@@ -41,9 +35,16 @@ public class FailedTransactionService {
         return summary;
     }
     @Transactional(readOnly = true)
-    public Page<FailedTransactionResponse> getFailedTransactions(Pageable pageable) {
+    public Page<FailedTransactionResponse> getFailedTransactions(
+            String category,
+            String search,
+            Pageable pageable) {
 
-        return failedTransactionRepository.findAll(pageable)
+        String categoryValue = category == null ? "" : category.trim();
+        String searchValue = search == null ? "" : search.trim();
+
+        return failedTransactionRepository
+                .searchFailedTransactions(categoryValue, searchValue, pageable)
                 .map(this::convertToResponse);
     }
 

@@ -18,7 +18,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
@@ -258,6 +259,24 @@ public class CustomerService {
         logger.info("Successfully fetched {} customers", customers.size());
 
         return customers;
+    }
+    public Page<CustomerResponse> getCustomersPage(String search, Pageable pageable) {
+        String searchValue = search == null ? "" : search.trim();
+
+        Long customerId = null;
+
+        if (!searchValue.isEmpty() && searchValue.matches("\\d+")) {
+            try {
+                customerId = Long.parseLong(searchValue);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        return customerRepository.searchCustomers(
+                searchValue,
+                customerId,
+                pageable
+        ).map(this::convertToResponse);
     }
 
     @Transactional(readOnly = true)

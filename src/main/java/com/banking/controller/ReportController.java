@@ -8,6 +8,10 @@ import com.banking.dto.FailedReasonReportResponse;
 import com.banking.dto.TopAccountReportResponse;
 import com.banking.service.ReportService;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,40 +26,87 @@ public class ReportController {
         this.reportService = reportService;
     }
 
-    // Report 1: Top 10 accounts by transaction volume
     @GetMapping("/top-accounts")
     public List<TopAccountReportResponse> getTopAccounts() {
         return reportService.getTopAccounts();
     }
 
-    // Report 2: Failed transactions grouped by reason
     @GetMapping("/failed-reasons")
     public List<FailedReasonReportResponse> getFailedReasonReport() {
         return reportService.getFailedReasonReport();
     }
 
-    // Report 3: Daily transaction amount by type
     @GetMapping("/daily-transactions")
     public List<DailyTransactionReportResponse> getDailyTransactionReport() {
         return reportService.getDailyTransactionReport();
     }
 
-    // Report 4: Accounts with more than N transactions
-    @GetMapping("/accounts-above-threshold")
-    public List<AccountTransactionCountResponse>
-    getAccountsAboveThreshold(
-            @RequestParam(defaultValue = "10") long threshold) {
+    @GetMapping("/daily-transactions/page")
+    public Page<DailyTransactionReportResponse> getDailyTransactionReportPage(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
 
-        return reportService
-                .getAccountsWithMoreThanNTransactions(threshold);
+        Pageable pageable = PageRequest.of(
+                page,
+                validateSize(size),
+                Sort.unsorted()
+        );
+
+        return reportService.getDailyTransactionReportPage(pageable);
     }
 
-    // Report 5: Complete transaction history for a customer
-    @GetMapping("/customer/{customerId}/transactions")
-    public List<CustomerTransactionHistoryResponse>
-    getCustomerTransactionHistory(
-            @PathVariable Long customerId) {
+    @GetMapping("/accounts-above-threshold")
+    public List<AccountTransactionCountResponse> getAccountsAboveThreshold(
+            @RequestParam(defaultValue = "10") long threshold) {
 
-        return reportService.getCustomerTransactionHistory(customerId);
+        return reportService.getAccountsWithMoreThanNTransactions(threshold);
+    }
+
+    @GetMapping("/accounts-above-threshold/page")
+    public Page<AccountTransactionCountResponse> getAccountsAboveThresholdPage(
+            @RequestParam(defaultValue = "10") long threshold,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+
+        Pageable pageable = PageRequest.of(
+                page,
+                validateSize(size),
+                Sort.unsorted()
+        );
+
+        return reportService.getAccountsWithMoreThanNTransactionsPage(
+                threshold,
+                pageable
+        );
+    }
+
+    @GetMapping("/customer/{customerId}/transactions/page")
+    public Page<CustomerTransactionHistoryResponse> getCustomerTransactionHistoryPage(
+            @PathVariable Long customerId,
+            @RequestParam String type,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+
+        Pageable pageable = PageRequest.of(
+                page,
+                validateSize(size),
+                Sort.unsorted()
+        );
+
+        return reportService.getCustomerTransactionHistoryPage(
+                customerId,
+                type,
+                pageable
+        );
+    }
+
+    private int validateSize(int size) {
+        if (size != 10 && size != 20 && size != 50) {
+            throw new IllegalArgumentException(
+                    "Page size must be 10, 20 or 50"
+            );
+        }
+
+        return size;
     }
 }
