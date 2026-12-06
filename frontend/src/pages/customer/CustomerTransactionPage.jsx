@@ -18,6 +18,7 @@ function CustomerTransactionPage({
   transferForm,
   setTransferForm,
   recipient,
+  setRecipient,
   lookupLoading,
   lookupRecipient,
   handleDeposit,
@@ -27,7 +28,15 @@ function CustomerTransactionPage({
   transactionError,
   transactionMessage,
   setTransactionError,
-  setTransactionMessage
+  setTransactionMessage,
+    recipientSearch,
+    setRecipientSearch,
+    recipientOptions,
+    recipientSearchLoading,
+    showRecipientOptions,
+    setShowRecipientOptions,
+    handleRecipientSelect,
+
 }) {
   const pageDetails = {
     deposit: {
@@ -189,34 +198,119 @@ function CustomerTransactionPage({
                 ))}
             </select>
 
-            <label>Recipient Account Number</label>
 
-            <div className="customer-lookup-row">
-              <input
-                type="text"
-                placeholder="Enter recipient account number"
-                value={transferForm.destinationAccountNumber}
-                onChange={(e) => {
-                  setTransferForm({
-                    ...transferForm,
-                    destinationAccountNumber: e.target.value,
-                    destinationAccountId: ""
-                  });
-                  setTransactionError("");
-                  setRecipient(null);
-                }}
-                required
-              />
 
-              <button
-                type="button"
-                onClick={lookupRecipient}
-                disabled={lookupLoading}
-              >
-                <Search size={17} />
-                {lookupLoading ? "Checking..." : "Verify"}
-              </button>
-            </div>
+<label>Recipient Account Number</label>
+
+<div
+  className="customer-recipient-search"
+  style={{
+    position: "relative",
+    width: "100%"
+  }}
+>
+  <div className="customer-lookup-row">
+    <input
+      type="text"
+      placeholder="Search customer by name or account number..."
+      value={recipientSearch}
+      onFocus={() => setShowRecipientOptions(true)}
+      onChange={(e) => {
+        const value = e.target.value;
+
+        setRecipientSearch(value);
+
+        setTransferForm({
+          ...transferForm,
+          destinationAccountNumber: value,
+          destinationAccountId: ""
+        });
+
+        setRecipient(null);
+        setTransactionError("");
+        setTransactionMessage("");
+        setShowRecipientOptions(true);
+      }}
+      required
+    />
+
+    <button
+      type="button"
+      onClick={lookupRecipient}
+      disabled={lookupLoading}
+    >
+      <Search size={17} />
+      {lookupLoading ? "Checking..." : "Verify"}
+    </button>
+  </div>
+
+{showRecipientOptions && (    <div
+      style={{
+        position: "absolute",
+        top: "calc(100% + 6px)",
+        left: 0,
+        right: 0,
+        maxHeight: "220px",
+        overflowY: "auto",
+        overflowX: "hidden",
+        backgroundColor: "#ffffff",
+        border: "1px solid #d5dce6",
+        borderRadius: "10px",
+        boxShadow: "0 8px 20px rgba(0, 0, 0, 0.14)",
+        zIndex: 9999
+      }}
+    >
+      {recipientSearchLoading ? (
+        <div style={{ padding: "14px 18px", color: "#64748b" }}>
+          Searching...
+        </div>
+      ) : recipientOptions.length > 0 ? (
+        recipientOptions.map((account, index) => (
+          <button
+            type="button"
+            key={account.accountId}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => handleRecipientSelect(account)}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "flex-start",
+              width: "100%",
+              padding: "12px 18px",
+              border: "none",
+              borderBottom:
+                index !== recipientOptions.length - 1
+                  ? "1px solid #e5e7eb"
+                  : "none",
+              backgroundColor: "#ffffff",
+              cursor: "pointer",
+              textAlign: "left",
+              gap: "4px"
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = "#f5f7fb";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = "#ffffff";
+            }}
+          >
+            <span style={{ fontSize: "15px", fontWeight: 600, color: "#1e3357" }}>
+              {account.customerName}
+            </span>
+            <span style={{ fontSize: "13px", color: "#647895" }}>
+              {account.accountNumber}
+            </span>
+          </button>
+        ))
+      ) : (
+        <div style={{ padding: "14px 18px", color: "#64748b" }}>
+          No matching customer or account found.
+        </div>
+      )}
+    </div>
+  )}
+
+</div>
 
             {recipient && (
               <div className="recipient-confirmation">

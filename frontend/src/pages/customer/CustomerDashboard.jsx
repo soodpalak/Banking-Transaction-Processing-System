@@ -23,14 +23,16 @@ import { apiRequest } from "../../services/api";
 function CustomerDashboard({ customer, onLogout }) {
   const location = useLocation();
 
-  const [accounts, setAccounts] = useState([]);
-  const [transactions, setTransactions] = useState([]);
-  const [currentPage, setCurrentPage] = useState(0);
+const [accounts, setAccounts] = useState([]);
+const [transactions, setTransactions] = useState([]);
+const [recentTransactions, setRecentTransactions] = useState([]);
+const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [profile, setProfile] = useState(customer || null);
 
   const [loading, setLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [recentLoading, setRecentLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -75,6 +77,10 @@ function CustomerDashboard({ customer, onLogout }) {
 
   const [recipient, setRecipient] = useState(null);
   const [lookupLoading, setLookupLoading] = useState(false);
+  const [recipientSearch, setRecipientSearch] = useState("");
+  const [recipientOptions, setRecipientOptions] = useState([]);
+  const [recipientSearchLoading, setRecipientSearchLoading] = useState(false);
+  const [showRecipientOptions, setShowRecipientOptions] = useState(false);
 
   const formatMoney = (amount) =>
     Number(amount || 0).toLocaleString("en-IN", {
@@ -124,10 +130,11 @@ const loadTransactions = async (page = currentPage) => {
     setHistoryLoading(true);
 
     const data = await apiRequest(
-      `/api/transactions/customer/history?page=${pageNumber}&size=30`
+      `/api/transactions/customer/history?page=${pageNumber}&size=10`
     );
 
     setTransactions(data.content || []);
+    console.log("CUSTOMER HISTORY RESPONSE:", data);
     setCurrentPage(pageNumber);
     setTotalPages(data.totalPages || 0);
   } catch (err) {
@@ -135,6 +142,23 @@ const loadTransactions = async (page = currentPage) => {
     setError("Transaction History: " + err.message);
   } finally {
     setHistoryLoading(false);
+  }
+};
+
+const loadRecentTransactions = async () => {
+  try {
+    setRecentLoading(true);
+
+    const data = await apiRequest(
+      "/api/transactions/customer/history?page=0&size=5"
+    );
+
+    setRecentTransactions(data.content || []);
+  } catch (err) {
+    console.error("RECENT TRANSACTIONS ERROR:", err);
+    setError("Recent Transactions: " + err.message);
+  } finally {
+    setRecentLoading(false);
   }
 };
 
@@ -150,7 +174,47 @@ const loadTransactions = async (page = currentPage) => {
     loadProfile();
     loadAccounts();
     loadTransactions(0);
+    loadRecentTransactions();
   }, []);
+  useEffect(() => {
+    if (!showRecipientOptions) return;
+
+    const query = recipientSearch.trim();
+
+
+
+    let cancelled = false;
+
+    const timer = setTimeout(async () => {
+      try {
+        setRecipientSearchLoading(true);
+
+        const data = await apiRequest(
+          `/api/accounts/search-recipients?search=${encodeURIComponent(query)}`
+        );
+
+        if (!cancelled) {
+          setRecipientOptions(data || []);
+        }
+           } catch (err) {
+               console.error("RECIPIENT SEARCH API ERROR:", err);
+
+               if (!cancelled) {
+                 setRecipientOptions([]);
+               }
+             }
+  finally {
+        if (!cancelled) {
+          setRecipientSearchLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [recipientSearch, showRecipientOptions]);
 useEffect(() => {
   setTransactionError("");
   setTransactionMessage("");
@@ -177,6 +241,9 @@ useEffect(() => {
   setShowTransactionPin(false);
   setPendingTransaction(null);
   pendingTransactionRef.current = null;
+  setShowRecipientOptions(false);
+  setRecipientOptions([]);
+  setRecipientSearch("");
 }, [location.pathname]);
 
   const refreshCustomerDashboard = async () => {
@@ -189,7 +256,8 @@ useEffect(() => {
       await Promise.all([
         loadProfile(),
         loadAccounts(),
-        loadTransactions()
+        loadTransactions(),
+        loadRecentTransactions()
       ]);
     } finally {
       setRefreshing(false);
@@ -227,7 +295,8 @@ useEffect(() => {
 
      await Promise.all([
        loadAccounts(),
-       loadTransactions()
+       loadTransactions(),
+         loadRecentTransactions()
      ]);
 
      return { success: true };
@@ -340,6 +409,9 @@ const confirmTransaction = async () => {
     });
 
     setRecipient(null);
+      setRecipientSearch("");
+      setRecipientOptions([]);
+      setShowRecipientOptions(false);
   }
 };
 
@@ -390,7 +462,23 @@ const confirmTransaction = async () => {
       }
     });
   };
+const handleRecipientSelect = (account) => {
+  setTransferForm((previous) => ({
+    ...previous,
+    destinationAccountNumber: account.accountNumber,
+    destinationAccountId: ""
+  }));
 
+  setRecipient(null);
+  setRecipientSearch(
+    `${account.customerName} | ${account.accountNumber}`
+  );
+
+  setRecipientOptions([]);
+  setShowRecipientOptions(false);
+  setTransactionError("");
+  setTransactionMessage("");
+};
   const lookupRecipient = async () => {
     const accountNumber =
       transferForm.destinationAccountNumber.trim();
@@ -530,7 +618,7 @@ const confirmTransaction = async () => {
           profile={profile}
           customer={customer}
           accounts={accounts}
-          transactions={transactions}
+recentTransactions={recentTransactions}
           loading={loading}
           historyLoading={historyLoading}
           refreshing={refreshing}
@@ -561,8 +649,16 @@ const confirmTransaction = async () => {
           setTransferForm={setTransferForm}
           recipient={recipient}
           setRecipient={setRecipient}
+
           lookupLoading={lookupLoading}
           lookupRecipient={lookupRecipient}
+                    recipientSearch={recipientSearch}
+                    setRecipientSearch={setRecipientSearch}
+                    recipientOptions={recipientOptions}
+                    recipientSearchLoading={recipientSearchLoading}
+                    showRecipientOptions={showRecipientOptions}
+                    setShowRecipientOptions={setShowRecipientOptions}
+                    handleRecipientSelect={handleRecipientSelect}
           handleDeposit={handleDeposit}
           handleWithdrawal={handleWithdrawal}
           handleTransfer={handleTransfer}
@@ -579,8 +675,8 @@ const confirmTransaction = async () => {
       return (
         <CustomerHistory
           transactions={transactions}
-          historyLoading={historyLoading}
-          loadTransactions={loadTransactions}
+recentLoading={recentLoading}
+loadTransactions={loadRecentTransactions}
           formatMoney={formatMoney}
           currentPage={currentPage}
           totalPages={totalPages}

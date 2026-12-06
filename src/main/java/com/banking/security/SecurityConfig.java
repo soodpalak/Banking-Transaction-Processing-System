@@ -112,6 +112,7 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/accounts/my-accounts",
                                 "/api/accounts/lookup/**",
+                                "/api/accounts/search-recipients",
                                 "/api/transactions/customer/history"
                         ).permitAll()
 

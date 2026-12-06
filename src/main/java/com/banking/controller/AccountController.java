@@ -72,6 +72,22 @@ public class AccountController {
 
         return accountService.getAccountsByCustomerId(customerId);
     }
+    @GetMapping("/search-recipients")
+    public List<AccountLookupResponse> searchRecipientAccounts(
+            @RequestParam(defaultValue = "") String search,
+            HttpSession session) {
+
+        Long customerId = (Long) session.getAttribute("CUSTOMER_ID");
+
+        if (customerId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Customer login required"
+            );
+        }
+
+        return accountService.searchRecipientAccounts(search);
+    }
     @GetMapping("/lookup/{accountNumber}")
     public AccountLookupResponse lookupAccount(
             @PathVariable String accountNumber,

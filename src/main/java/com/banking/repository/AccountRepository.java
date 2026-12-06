@@ -45,6 +45,19 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
             @Param("customerId") Long customerId,
             Pageable pageable
     );
+    @Query("""
+    SELECT a FROM Account a
+    WHERE a.status = 'ACTIVE'
+    AND (
+        LOWER(a.accountNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+        OR LOWER(a.customer.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
+    )
+    ORDER BY a.accountNumber
+    """)
+    Page<Account> searchActiveRecipientAccounts(
+            @Param("search") String search,
+            Pageable pageable
+    );
 
 }
 

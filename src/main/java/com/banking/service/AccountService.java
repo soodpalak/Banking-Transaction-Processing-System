@@ -179,6 +179,22 @@ public class AccountService {
         );
     }
     @Transactional(readOnly = true)
+    public List<AccountLookupResponse> searchRecipientAccounts(String search) {
+
+        String searchValue = search == null ? "" : search.trim();
+
+        return accountRepository.searchActiveRecipientAccounts(
+                        searchValue,
+                        org.springframework.data.domain.PageRequest.of(0, 50)
+                )
+                .map(account -> new AccountLookupResponse(
+                        account.getAccountId(),
+                        account.getAccountNumber(),
+                        account.getCustomer().getFullName()
+                ))
+                .toList();
+    }
+    @Transactional(readOnly = true)
     public AccountLookupResponse lookupAccountForCustomer(String accountNumber) {
 
         Account account = accountRepository.findByAccountNumber(accountNumber.trim())
