@@ -94,6 +94,38 @@ public class AccountService {
     }
 
     @Transactional
+    public AccountResponse updateAccountStatus(Long accountId, String status) {
+
+        String updatedStatus = status == null ? "" : status.trim().toUpperCase();
+
+        if (!updatedStatus.equals("ACTIVE") && !updatedStatus.equals("INACTIVE")) {
+            throw new IllegalArgumentException("Status must be ACTIVE or INACTIVE");
+        }
+
+        Account account = accountRepository.findByIdForUpdate(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Account not found with ID: " + accountId
+                ));
+
+        String previousStatus = account.getStatus();
+
+        account.setStatus(updatedStatus);
+
+        Account updatedAccount = accountRepository.save(account);
+
+        logger.info(
+                "Account status updated: accountId={}, accountNumber={}, oldStatus={}, newStatus={}",
+                accountId,
+                account.getAccountNumber(),
+                previousStatus,
+                updatedStatus
+        );
+
+        return convertToResponse(updatedAccount);
+    }
+
+
+    @Transactional
     public AccountResponse createAccount(AccountRequest request) {
 
         logger.info("Creating account for customerId={}",

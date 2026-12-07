@@ -77,6 +77,10 @@ public class CustomerController {
 
         newSession.setAttribute("CUSTOMER_ID", response.getCustomerId());
         newSession.setAttribute("CUSTOMER_NAME", response.getFullName());
+        newSession.setAttribute(
+                "CUSTOMER_ACCOUNT_NUMBER",
+                request.getAccountNumber().trim()
+        );
 
         return ResponseEntity.ok(response);
     }

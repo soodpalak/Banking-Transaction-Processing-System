@@ -5,7 +5,7 @@ function CustomerOverview({
   profile,
   customer,
   accounts,
-  transactions,
+  recentTransactions,
   loading,
   historyLoading,
   refreshing,
@@ -82,7 +82,7 @@ function CustomerOverview({
       <div className="customer-section-heading">
         <div>
           <h2>Recent Transactions</h2>
-          <p>Your latest banking transactions.</p>
+          <p>Your latest 5 banking transactions.</p>
         </div>
 
         <button
@@ -103,7 +103,7 @@ function CustomerOverview({
 
         {historyLoading ? (
           <p>Loading transactions...</p>
-        ) : transactions.length === 0 ? (
+        ) : recentTransactions.length === 0 ? (
           <p>No transactions found.</p>
         ) : (
           <div className="customer-table-wrapper">
@@ -119,7 +119,7 @@ function CustomerOverview({
               </thead>
 
               <tbody>
-                {transactions.map((transaction) => (
+                {recentTransactions.map((transaction) => (
                   <tr key={transaction.transactionId}>
                     <td>{transaction.type}</td>
                     <td>

@@ -946,12 +946,13 @@ public class TransactionService {
                 });
     }
 
+
     @Transactional(readOnly = true)
     public Page<TransactionResponse> getSuccessfulTransactions(
-            String type, Pageable pageable) {
+            String type, String search, Pageable pageable) {
 
         return bankTransactionRepository
-                .findByStatusAndType("SUCCESS", type, pageable)
+                .searchSuccessfulTransactions(type, search, pageable)
                 .map(transaction -> {
                     Account source = transaction.getSourceAccount();
                     Account destination = transaction.getDestinationAccount();
@@ -976,4 +977,5 @@ public class TransactionService {
                     return response;
                 });
     }
+
 }

@@ -58,21 +58,36 @@ public interface BankTransactionRepository
     );
 
     // Fetch all transactions involving a customer
+
     @EntityGraph(attributePaths = {
             "sourceAccount",
             "sourceAccount.customer",
             "destinationAccount",
             "destinationAccount.customer"
     })
-    @Query("""
-            SELECT t FROM BankTransaction t
-            WHERE
-                (t.sourceAccount.customer.customerId = :customerId)
-                OR
-                (t.destinationAccount.customer.customerId = :customerId)
-            """)
+    @Query(
+            value = """
+                    SELECT DISTINCT t FROM BankTransaction t
+                    LEFT JOIN t.sourceAccount sa
+                    LEFT JOIN sa.customer sc
+                    LEFT JOIN t.destinationAccount da
+                    LEFT JOIN da.customer dc
+                    WHERE sc.customerId = :customerId
+                       OR dc.customerId = :customerId
+                    """,
+            countQuery = """
+                    SELECT COUNT(DISTINCT t) FROM BankTransaction t
+                    LEFT JOIN t.sourceAccount sa
+                    LEFT JOIN sa.customer sc
+                    LEFT JOIN t.destinationAccount da
+                    LEFT JOIN da.customer dc
+                    WHERE sc.customerId = :customerId
+                       OR dc.customerId = :customerId
+                    """
+    )
     Page<BankTransaction> findCustomerTransactions(
             @Param("customerId") Long customerId,
             Pageable pageable
     );
+
 }

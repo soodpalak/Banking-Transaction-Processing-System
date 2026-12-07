@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Search, Plus, X, Wallet, RefreshCw } from "lucide-react";
+import { Search, Plus, X, Wallet, RefreshCw,MoreVertical } from "lucide-react";
 import { apiRequest } from "../../services/api";
 
 function Accounts() {
@@ -17,7 +17,7 @@ function Accounts() {
   const [customerLoading, setCustomerLoading] = useState(false);
   const [showCustomerOptions, setShowCustomerOptions] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
-
+const [openStatusMenuId, setOpenStatusMenuId] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -80,7 +80,48 @@ function Accounts() {
       loadCustomers(customerSearch);
     }
   }, [showForm, customerSearch]);
+const handleStatusChange = async (account, status) => {
+  if (account.status === status) {
+    setOpenStatusMenuId(null);
+    return;
+  }
 
+  const action = status === "INACTIVE" ? "deactivate" : "activate";
+
+  if (!window.confirm(
+    `Are you sure you want to ${action} account ${account.accountNumber}?`
+  )) {
+    return;
+  }
+
+  setError("");
+  setSuccess("");
+
+  try {
+    const updated = await apiRequest(
+      `/api/accounts/${account.accountId}/status?status=${status}`,
+      {
+        method: "PUT",
+      }
+    );
+
+    setAccounts((previous) =>
+      previous.map((item) =>
+        item.accountId === account.accountId
+          ? { ...item, status: updated.status }
+          : item
+      )
+    );
+
+    setSuccess(
+      `Account ${account.accountNumber} status changed to ${updated.status}.`
+    );
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setOpenStatusMenuId(null);
+  }
+};
   const handleCreate = async (e) => {
     e.preventDefault();
     setError("");
@@ -217,6 +258,7 @@ function Accounts() {
               <th>Created At</th>
               <th>Balance</th>
               <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
 
@@ -248,6 +290,96 @@ function Accounts() {
                       {account.status}
                     </span>
                   </td>
+
+<td>
+  <div style={{ position: "relative" }}>
+    <button
+      type="button"
+      title="Account Status"
+      onClick={() =>
+        setOpenStatusMenuId(
+          openStatusMenuId === account.accountId
+            ? null
+            : account.accountId
+        )
+      }
+      style={{
+        background: "transparent",
+        border: "none",
+        cursor: "pointer",
+        padding: "6px",
+      }}
+    >
+      <MoreVertical size={20} />
+    </button>
+
+    {openStatusMenuId === account.accountId && (
+      <div
+        style={{
+          position: "absolute",
+          right: 0,
+          top: "100%",
+          width: "170px",
+          background: "white",
+          border: "1px solid #e2e8f0",
+          borderRadius: "8px",
+          boxShadow: "0 5px 15px rgba(0,0,0,0.12)",
+          zIndex: 1000,
+          padding: "10px",
+        }}
+      >
+        <div
+          style={{
+            fontWeight: 600,
+            fontSize: "13px",
+            padding: "5px 8px 10px",
+          }}
+        >
+          Account Status
+        </div>
+
+        <button
+          type="button"
+          disabled={account.status === "ACTIVE"}
+          onClick={() => handleStatusChange(account, "ACTIVE")}
+          style={{
+            display: "block",
+            width: "100%",
+            textAlign: "left",
+            padding: "9px",
+            border: "none",
+            borderRadius: "5px",
+            cursor: account.status === "ACTIVE" ? "default" : "pointer",
+            background: account.status === "ACTIVE" ? "#dcfce7" : "white",
+            color: "#166534",
+          }}
+        >
+          Active
+        </button>
+
+        <button
+          type="button"
+          disabled={account.status === "INACTIVE"}
+          onClick={() => handleStatusChange(account, "INACTIVE")}
+          style={{
+            display: "block",
+            width: "100%",
+            textAlign: "left",
+            padding: "9px",
+            border: "none",
+            borderRadius: "5px",
+            cursor: account.status === "INACTIVE" ? "default" : "pointer",
+            background: account.status === "INACTIVE" ? "#fee2e2" : "white",
+            color: "#991b1b",
+          }}
+        >
+          Inactive
+        </button>
+      </div>
+    )}
+  </div>
+</td>
+
                 </tr>
               ))
             )}

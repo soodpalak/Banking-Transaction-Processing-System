@@ -223,6 +223,11 @@ public class CustomerService {
                 ));
 
         Customer customer = account.getCustomer();
+        if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
+            throw new IllegalStateException(
+                    "This account is inactive. Please contact the bank administrator."
+            );
+        }
 
         if (customer.getActivatedAt() == null
                 || customer.getPasswordHash() == null) {

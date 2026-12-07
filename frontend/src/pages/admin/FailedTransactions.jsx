@@ -279,60 +279,62 @@ const handleCategorySelect = (selectedCategory) => {
           </table>
         </div>
 
-        <div
-          className="pagination"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "12px",
-            marginTop: "12px",
-          }}
-        >
-          <span>
-            {totalElements === 0
-              ? "0 records"
-              : `Showing ${
-                  currentPage * pageSize + 1
-                }–${Math.min(
-                  (currentPage + 1) * pageSize,
-                  totalElements
-                )} of ${totalElements}`}
-          </span>
 
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-            }}
-          >
-            <button
-              className="secondary-button"
-              disabled={currentPage === 0 || loading}
-              onClick={() =>
-                changeCategoryPage(categoryItem.key, currentPage - 1)
-              }
-            >
-              Previous
-            </button>
+{totalPages > 1 && (
+  <div
+    className="pagination"
+    style={{
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: "12px",
+      marginTop: "12px",
+    }}
+  >
+    <span>
+      {`Showing ${
+        currentPage * pageSize + 1
+      }–${Math.min(
+        (currentPage + 1) * pageSize,
+        totalElements
+      )} of ${totalElements}`}
+    </span>
 
-            <span>
-              Page {totalPages === 0 ? 0 : currentPage + 1} of {totalPages}
-            </span>
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "12px",
+      }}
+    >
+      <button
+        className="secondary-button"
+        disabled={currentPage === 0 || loading}
+        onClick={() =>
+          changeCategoryPage(categoryItem.key, currentPage - 1)
+        }
+      >
+        Previous
+      </button>
 
-            <button
-              className="secondary-button"
-              disabled={currentPage + 1 >= totalPages || loading}
-              onClick={() =>
-                changeCategoryPage(categoryItem.key, currentPage + 1)
-              }
-            >
-              Next
-            </button>
-          </div>
-        </div>
+      <span>
+        Page {currentPage + 1} of {totalPages}
+      </span>
+
+      <button
+        className="secondary-button"
+        disabled={currentPage + 1 >= totalPages || loading}
+        onClick={() =>
+          changeCategoryPage(categoryItem.key, currentPage + 1)
+        }
+      >
+        Next
+      </button>
+    </div>
+  </div>
+)}
+
       </div>
     );
   };

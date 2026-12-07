@@ -46,6 +46,15 @@ public class AccountController {
         return accountService.getAccountById(id);
     }
 
+    @PutMapping("/{id}/status")
+    public AccountResponse updateAccountStatus(
+            @PathVariable Long id,
+            @RequestParam String status) {
+
+        return accountService.updateAccountStatus(id, status);
+    }
+
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AccountResponse createAccount(

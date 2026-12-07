@@ -65,18 +65,23 @@ public class TransactionController {
                         : HttpStatus.OK)
                 .body(result.getResponse());
     }
+
     @GetMapping
     public ResponseEntity<Page<TransactionResponse>> getSuccessfulTransactions(
             @RequestParam String type,
+            @RequestParam(defaultValue = "") String search,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
 
         Pageable pageable = PageRequest.of(page, size);
 
         return ResponseEntity.ok(
-                transactionService.getSuccessfulTransactions(type, pageable)
+                transactionService.getSuccessfulTransactions(
+                        type, search.trim(), pageable
+                )
         );
     }
+
 
     // CUSTOMER DEPOSIT
 

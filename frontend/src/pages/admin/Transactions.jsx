@@ -189,64 +189,67 @@ const [pageSize, setPageSize] = useState(10);
       </div>
 
       {/* Pagination */}
-<div
-  className="pagination"
-  style={{
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "12px",
-  }}
->
-  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-    <span>Rows per page:</span>
 
-    <select
-      value={pageSize}
-      onChange={(e) => {
-        setPageSize(Number(e.target.value));
-        setPage(0);
-      }}
-      style={{ padding: "7px 10px", borderRadius: "6px" }}
-    >
-      <option value={10}>10</option>
-      <option value={20}>20</option>
-      <option value={50}>50</option>
-    </select>
+{/* Pagination */}
+{totalPages > 1 && (
+  <div
+    className="pagination"
+    style={{
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: "12px",
+    }}
+  >
+    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+      <span>Rows per page:</span>
+
+      <select
+        value={pageSize}
+        onChange={(e) => {
+          setPageSize(Number(e.target.value));
+          setPage(0);
+        }}
+        style={{ padding: "7px 10px", borderRadius: "6px" }}
+      >
+        <option value={10}>10</option>
+        <option value={20}>20</option>
+        <option value={50}>50</option>
+      </select>
+    </div>
+
+    <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+      <span>
+        {`Showing ${page * pageSize + 1}–${Math.min(
+          (page + 1) * pageSize,
+          totalElements
+        )} of ${totalElements}`}
+      </span>
+
+      <button
+        className="secondary-button"
+        disabled={page === 0 || loading}
+        onClick={() => setPage((prev) => prev - 1)}
+      >
+        Previous
+      </button>
+
+      <span>
+        Page {page + 1} of {totalPages}
+      </span>
+
+      <button
+        className="secondary-button"
+        disabled={page + 1 >= totalPages || loading}
+        onClick={() => setPage((prev) => prev + 1)}
+      >
+        Next
+      </button>
+    </div>
   </div>
+)}
 
-  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-    <span>
-      {totalElements === 0
-        ? "0 transactions"
-        : `Showing ${page * pageSize + 1}–${Math.min(
-            (page + 1) * pageSize,
-            totalElements
-          )} of ${totalElements}`}
-    </span>
-
-    <button
-      className="secondary-button"
-      disabled={page === 0 || loading}
-      onClick={() => setPage((prev) => prev - 1)}
-    >
-      Previous
-    </button>
-
-    <span>
-      Page {totalPages === 0 ? 0 : page + 1} of {totalPages}
-    </span>
-
-    <button
-      className="secondary-button"
-      disabled={page + 1 >= totalPages || loading}
-      onClick={() => setPage((prev) => prev + 1)}
-    >
-      Next
-    </button>
-  </div>
-</div>
 
 
 

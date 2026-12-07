@@ -125,7 +125,7 @@ const [currentPage, setCurrentPage] = useState(0);
 
 const loadTransactions = async (page = currentPage) => {
   const pageNumber = Number.isInteger(page) ? page : currentPage;
-
+const refreshStartTime = Date.now();
   try {
     setHistoryLoading(true);
 
@@ -141,6 +141,13 @@ const loadTransactions = async (page = currentPage) => {
     console.error("TRANSACTION HISTORY ERROR:", err);
     setError("Transaction History: " + err.message);
   } finally {
+      const elapsedTime = Date.now() - refreshStartTime;
+        const remainingTime = Math.max(0, 700 - elapsedTime);
+
+        if (remainingTime > 0) {
+          await new Promise((resolve) => setTimeout(resolve, remainingTime));
+        }
+
     setHistoryLoading(false);
   }
 };
