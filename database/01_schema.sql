@@ -158,3 +158,35 @@ CREATE TABLE `TRANSACTION_AUDIT` (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_0900_ai_ci;
+
+
+
+-- 7. BENEFICIARY
+CREATE TABLE `BENEFICIARY` (
+    `beneficiary_id` BIGINT NOT NULL AUTO_INCREMENT,
+    `owner_account_id` BIGINT NOT NULL,
+    `beneficiary_account_id` BIGINT NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (`beneficiary_id`),
+
+    UNIQUE KEY `uk_owner_beneficiary_account`
+        (`owner_account_id`, `beneficiary_account_id`),
+
+    KEY `idx_beneficiary_target` (`beneficiary_account_id`),
+
+    CONSTRAINT `fk_beneficiary_owner`
+        FOREIGN KEY (`owner_account_id`)
+        REFERENCES `ACCOUNT` (`account_id`)
+        ON DELETE CASCADE,
+
+    CONSTRAINT `fk_beneficiary_account`
+        FOREIGN KEY (`beneficiary_account_id`)
+        REFERENCES `ACCOUNT` (`account_id`)
+        ON DELETE CASCADE,
+
+    CONSTRAINT `chk_beneficiary_not_self`
+        CHECK (`owner_account_id` <> `beneficiary_account_id`)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_0900_ai_ci;

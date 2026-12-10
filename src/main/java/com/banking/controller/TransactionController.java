@@ -16,17 +16,17 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
+// Handles API requests for deposits, withdrawals, transfers and transaction history.
 @RestController
 @RequestMapping("/api/transactions")
 public class TransactionController {
 
     private final TransactionService transactionService;
-
+    // Injects TransactionService to process banking transactions.
     public TransactionController(TransactionService transactionService) {
         this.transactionService = transactionService;
     }
-
+    // Processes a deposit transaction.
     @PostMapping("/deposit")
     public ResponseEntity<TransactionResponse> deposit(
             @Valid @RequestBody DepositRequest request) {
@@ -39,7 +39,7 @@ public class TransactionController {
                         : HttpStatus.OK)
                 .body(result.getResponse());
     }
-
+    // Processes a withdrawal transaction.
     @PostMapping("/withdraw")
     public ResponseEntity<TransactionResponse> withdraw(
             @Valid @RequestBody WithdrawalRequest request) {
@@ -52,7 +52,7 @@ public class TransactionController {
                         : HttpStatus.OK)
                 .body(result.getResponse());
     }
-
+    // Processes a fund transfer between two bank accounts.
     @PostMapping("/transfer")
     public ResponseEntity<TransactionResponse> transfer(
             @Valid @RequestBody TransferRequest request) {
@@ -65,7 +65,7 @@ public class TransactionController {
                         : HttpStatus.OK)
                 .body(result.getResponse());
     }
-
+    // Retrieves successful transactions with search and pagination support.
     @GetMapping
     public ResponseEntity<Page<TransactionResponse>> getSuccessfulTransactions(
             @RequestParam String type,
@@ -84,14 +84,14 @@ public class TransactionController {
 
 
     // CUSTOMER DEPOSIT
-
+// Processes a deposit request for the authenticated customer.
     @PostMapping("/customer/deposit")
     public ResponseEntity<TransactionResponse> customerDeposit(
             @Valid @RequestBody DepositRequest request,
             HttpSession session) {
 
         Long customerId = (Long) session.getAttribute("CUSTOMER_ID");
-
+// Ensures that only authenticated customers can perform this operation.
         if (customerId == null) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
@@ -108,14 +108,14 @@ public class TransactionController {
     }
 
     // CUSTOMER WITHDRAWAL
-
+// Processes a withdrawal request for the authenticated customer.
     @PostMapping("/customer/withdraw")
     public ResponseEntity<TransactionResponse> customerWithdraw(
             @Valid @RequestBody WithdrawalRequest request,
             HttpSession session) {
 
         Long customerId = (Long) session.getAttribute("CUSTOMER_ID");
-
+// Ensures that only authenticated customers can perform this operation.
         if (customerId == null) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
@@ -132,14 +132,14 @@ public class TransactionController {
     }
 
     // CUSTOMER TRANSFER
-
+// Processes a fund transfer initiated by the authenticated customer.
     @PostMapping("/customer/transfer")
     public ResponseEntity<TransactionResponse> customerTransfer(
             @Valid @RequestBody TransferRequest request,
             HttpSession session) {
 
         Long customerId = (Long) session.getAttribute("CUSTOMER_ID");
-
+// Ensures that only authenticated customers can perform this operation.
         if (customerId == null) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
@@ -156,7 +156,7 @@ public class TransactionController {
     }
 
     // CUSTOMER TRANSACTION HISTORY
-
+// Retrieves the authenticated customer's transaction history with pagination.
     @GetMapping("/customer/history")
     public ResponseEntity<Page<TransactionResponse>> getCustomerHistory(
             @RequestParam(defaultValue = "0") int page,
@@ -177,7 +177,7 @@ public class TransactionController {
                     "Invalid pagination values"
             );
         }
-
+// Validates pagination values before retrieving transaction history.
         Pageable pageable = PageRequest.of(
                 page,
                 size,

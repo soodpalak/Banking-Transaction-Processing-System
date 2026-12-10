@@ -15,24 +15,25 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
+// Handles API requests for retrieving failed transaction records and statistics.
 @RestController
 @RequestMapping("/api/failed-transactions")
 public class FailedTransactionController {
 
     private final FailedTransactionService failedTransactionService;
-
+    // Injects FailedTransactionService to access failed transaction data.
     public FailedTransactionController(
             FailedTransactionService failedTransactionService) {
         this.failedTransactionService = failedTransactionService;
     }
-
+    // Retrieves failed transactions with category filtering, search and pagination.
     @GetMapping
     public ResponseEntity<Page<FailedTransactionResponse>> getFailedTransactions(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "") String category,
             @RequestParam(defaultValue = "") String search) {
-
+// Validates pagination parameters to prevent invalid requests.
         if (page < 0 || size < 1 || size > 100) {
             return ResponseEntity.badRequest().build();
         }
@@ -49,6 +50,7 @@ public class FailedTransactionController {
                 )
         );
     }
+    // Returns the total count of failed transactions grouped by failure category.
     @GetMapping("/summary")
     public ResponseEntity<Map<String, Long>> getFailureSummary() {
         return ResponseEntity.ok(failedTransactionService.getFailureSummary());

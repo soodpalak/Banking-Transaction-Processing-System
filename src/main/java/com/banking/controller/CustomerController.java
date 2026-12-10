@@ -21,7 +21,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
-
+// Handles API requests for customer registration, activation, login and account management.
 @RestController
 @RequestMapping("/api/customers")
 public class CustomerController {
@@ -31,7 +31,7 @@ public class CustomerController {
     public CustomerController(CustomerService customerService) {
         this.customerService = customerService;
     }
-
+    // Verifies the one-time activation code before customer account activation.
     @PostMapping("/verify-activation")
     public ResponseEntity<String> verifyCustomerActivation(
             @Valid @RequestBody CustomerActivationVerificationRequest request) {
@@ -43,7 +43,7 @@ public class CustomerController {
 
         return ResponseEntity.ok("Activation code verified successfully");
     }
-
+    // Activates a customer account and sets the customer's login password.
     @PostMapping("/activate")
     public ResponseEntity<CustomerResponse> activateCustomer(
             @Valid @RequestBody CustomerActivationRequest request) {
@@ -56,7 +56,7 @@ public class CustomerController {
 
         return ResponseEntity.ok(response);
     }
-
+    // Authenticates the customer and creates a new session after successful login.
     @PostMapping("/customer-login")
     public ResponseEntity<CustomerResponse> customerLogin(
             @Valid @RequestBody CustomerLoginRequest request,
@@ -66,7 +66,7 @@ public class CustomerController {
                 request.getAccountNumber(),
                 request.getPassword()
         );
-
+// Invalidates any existing session to prevent session reuse during login.
         HttpSession oldSession = httpRequest.getSession(false);
 
         if (oldSession != null) {
@@ -84,7 +84,7 @@ public class CustomerController {
 
         return ResponseEntity.ok(response);
     }
-
+    // Retrieves the profile of the currently logged-in customer.
     @GetMapping("/my-profile")
     public CustomerResponse getMyProfile(HttpSession session) {
 
@@ -99,7 +99,7 @@ public class CustomerController {
 
         return customerService.getCustomerById(customerId);
     }
-
+    // Sets the transaction PIN for the authenticated customer.
     @PostMapping("/transaction-pin")
     public ResponseEntity<String> setTransactionPin(
             @Valid @RequestBody CustomerPinRequest request,
@@ -119,7 +119,7 @@ public class CustomerController {
         return ResponseEntity.ok("Transaction PIN set successfully");
     }
 
-
+    // Invalidates the current session to log the customer out securely.
     @PostMapping("/customer-logout")
     public ResponseEntity<Void> customerLogout(HttpSession session) {
 
@@ -127,7 +127,7 @@ public class CustomerController {
 
         return ResponseEntity.noContent().build();
     }
-
+    // Generates a new activation code for the specified customer.
     @GetMapping
     public List<CustomerResponse> getAllCustomers() {
         return customerService.getAllCustomers();
@@ -147,7 +147,7 @@ public class CustomerController {
         return customerService.getCustomerById(id);
     }
 
-
+    // Retrieves customer records with pagination, search and sorting support.
     @GetMapping("/page")
     public Page<CustomerResponse> getCustomersPage(
             @RequestParam(defaultValue = "") String search,
@@ -159,6 +159,7 @@ public class CustomerController {
     ) {
         return customerService.getCustomersPage(search, pageable);
     }
+    // Validates the request and creates a new customer record.
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CustomerResponse createCustomer(
@@ -166,7 +167,7 @@ public class CustomerController {
 
         return customerService.createCustomer(request);
     }
-
+    // Updates the details of an existing customer.
     @PutMapping("/{id}")
     public CustomerResponse updateCustomer(
             @PathVariable Long id,
@@ -175,6 +176,7 @@ public class CustomerController {
         return customerService.updateCustomer(id, request);
     }
 
+    // Deletes the specified customer record.
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteCustomer(@PathVariable Long id) {

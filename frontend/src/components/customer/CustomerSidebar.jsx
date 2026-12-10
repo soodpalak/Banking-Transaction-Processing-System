@@ -5,7 +5,8 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Send,
-  History
+  History,
+   Users
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
@@ -30,6 +31,11 @@ const navigation = [
     name: "Transfer",
     icon: Send,
     path: "/customer/transfer"
+  },
+  {
+    name: "Beneficiaries",
+    icon: Users,
+    path: "/customer/beneficiaries"
   },
   {
     name: "Transaction History",

@@ -5,6 +5,7 @@ import CustomerLayout from "../../components/customer/CustomerLayout";
 import CustomerOverview from "./CustomerOverview";
 import CustomerTransactionPage from "./CustomerTransactionPage";
 import CustomerHistory from "./CustomerHistory";
+import CustomerBeneficiaries from "./CustomerBeneficiaries";
 import {
   Wallet,
   UserRound,
@@ -184,44 +185,50 @@ const loadRecentTransactions = async () => {
     loadRecentTransactions();
   }, []);
   useEffect(() => {
-    if (!showRecipientOptions) return;
+    const sourceAccountId = transferForm.sourceAccountId;
 
-    const query = recipientSearch.trim();
-
-
+    if (
+      location.pathname !== "/customer/transfer" ||
+      !sourceAccountId
+    ) {
+      setRecipientOptions([]);
+      setRecipientSearchLoading(false);
+      return;
+    }
 
     let cancelled = false;
 
-    const timer = setTimeout(async () => {
+    const loadSourceBeneficiaries = async () => {
       try {
         setRecipientSearchLoading(true);
 
         const data = await apiRequest(
-          `/api/accounts/search-recipients?search=${encodeURIComponent(query)}`
+          `/api/beneficiaries/account/${sourceAccountId}`
         );
 
         if (!cancelled) {
           setRecipientOptions(data || []);
         }
-           } catch (err) {
-               console.error("RECIPIENT SEARCH API ERROR:", err);
+      } catch (err) {
+        console.error("BENEFICIARY LOAD ERROR:", err);
 
-               if (!cancelled) {
-                 setRecipientOptions([]);
-               }
-             }
-  finally {
+        if (!cancelled) {
+          setRecipientOptions([]);
+        }
+      } finally {
         if (!cancelled) {
           setRecipientSearchLoading(false);
         }
       }
-    }, 300);
+    };
+
+    loadSourceBeneficiaries();
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
-  }, [recipientSearch, showRecipientOptions]);
+  }, [transferForm.sourceAccountId, location.pathname]);
+
 useEffect(() => {
   setTransactionError("");
   setTransactionMessage("");
@@ -469,6 +476,7 @@ const confirmTransaction = async () => {
       }
     });
   };
+
 const handleRecipientSelect = (account) => {
   setTransferForm((previous) => ({
     ...previous,
@@ -477,15 +485,12 @@ const handleRecipientSelect = (account) => {
   }));
 
   setRecipient(null);
-  setRecipientSearch(
-    `${account.customerName} | ${account.accountNumber}`
-  );
-
-  setRecipientOptions([]);
+  setRecipientSearch("");
   setShowRecipientOptions(false);
   setTransactionError("");
   setTransactionMessage("");
 };
+
   const lookupRecipient = async () => {
     const accountNumber =
       transferForm.destinationAccountNumber.trim();
@@ -682,8 +687,8 @@ recentTransactions={recentTransactions}
       return (
         <CustomerHistory
           transactions={transactions}
-recentLoading={recentLoading}
-loadTransactions={loadRecentTransactions}
+          recentLoading={recentLoading}
+          loadTransactions={loadRecentTransactions}
           formatMoney={formatMoney}
           currentPage={currentPage}
           totalPages={totalPages}
@@ -691,6 +696,13 @@ loadTransactions={loadRecentTransactions}
         />
       );
     }
+if (location.pathname === "/customer/beneficiaries") {
+  return (
+    <CustomerBeneficiaries
+      accounts={accounts}
+    />
+  );
+}
 
     return null;
   })();

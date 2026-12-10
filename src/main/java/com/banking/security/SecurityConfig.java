@@ -22,15 +22,15 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-
+// Configures application security, authentication and access permissions.
 @Configuration
 public class SecurityConfig {
-
+    // Configures BCrypt password hashing for secure password storage.
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
-
+    // Creates the in-memory user used for admin authentication.
     @Bean
     public UserDetailsService userDetailsService(
             PasswordEncoder passwordEncoder,
@@ -44,7 +44,7 @@ public class SecurityConfig {
 
         return new InMemoryUserDetailsManager(user);
     }
-
+    // Configures CORS to allow requests from the frontend application.
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
@@ -61,7 +61,7 @@ public class SecurityConfig {
         configuration.setAllowedHeaders(
                 List.of("Authorization", "Content-Type")
         );
-
+// Allows session cookies and credentials in cross-origin requests.
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
@@ -72,7 +72,7 @@ public class SecurityConfig {
 
         return source;
     }
-
+    // Defines session management, endpoint permissions and authentication mechanisms.
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http) throws Exception {
@@ -84,7 +84,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                 )
-
+// Defines which API endpoints are public and which require authentication.
                 .authorizeHttpRequests(auth -> auth
 
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
@@ -116,16 +116,35 @@ public class SecurityConfig {
                                 "/api/transactions/customer/history"
                         ).permitAll()
 
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/transactions/customer/**"
-                        ).permitAll()
 
-                        .requestMatchers("/api/**").authenticated()
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/transactions/customer/**"
+                                ).permitAll()
+
+// Beneficiary APIs use customer session authentication in the controller.
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/beneficiaries/verify/**",
+                                        "/api/beneficiaries/account/**"
+                                ).permitAll()
+
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/beneficiaries/**"
+                                ).permitAll()
+
+                                .requestMatchers(
+                                        HttpMethod.DELETE,
+                                        "/api/beneficiaries/**"
+                                ).permitAll()
+
+                                .requestMatchers("/api/**").authenticated()
+
 
                         .anyRequest().permitAll()
                 )
-
+// Configures admin login with custom JSON success and failure responses.
                 .formLogin(form -> form
                         .loginProcessingUrl("/api/admin/login")
                         .usernameParameter("username")
@@ -145,6 +164,7 @@ public class SecurityConfig {
                             );
                         })
                 )
+                // Configures admin logout and invalidates the active session.
                 .logout(logout -> logout
                         .logoutUrl("/api/admin/logout")
                         .invalidateHttpSession(true)
@@ -153,7 +173,7 @@ public class SecurityConfig {
                             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                         })
                 )
-
+// Returns a JSON response when authentication is required but missing.
                 .httpBasic(basic -> basic
                         .authenticationEntryPoint((request, response, exception) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

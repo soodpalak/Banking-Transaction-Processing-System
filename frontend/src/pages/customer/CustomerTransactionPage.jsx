@@ -55,6 +55,17 @@ function CustomerTransactionPage({
 
   const currentPage = pageDetails[activeTab];
 
+const filteredRecipientOptions = recipientOptions.filter((account) => {
+  const search = recipientSearch.trim().toLowerCase();
+
+  return (
+    (account.beneficiaryName || account.customerName || "")
+      .toLowerCase()
+      .includes(search) ||
+    (account.accountNumber || "").toLowerCase().includes(search)
+  );
+});
+
   return (
     <>
       <div className="customer-section-heading">
@@ -177,12 +188,20 @@ function CustomerTransactionPage({
             <label>From Account</label>
             <select
               value={transferForm.sourceAccountId}
-              onChange={(e) =>
-                setTransferForm({
-                  ...transferForm,
-                  sourceAccountId: e.target.value
-                })
-              }
+             onChange={(e) => {
+               setTransferForm({
+                 ...transferForm,
+                 sourceAccountId: e.target.value,
+                 destinationAccountNumber: "",
+                 destinationAccountId: ""
+               });
+
+               setRecipient(null);
+               setRecipientSearch("");
+               setTransactionError("");
+               setTransactionMessage("");
+               setShowRecipientOptions(false);
+             }}
               required
             >
               <option value="">Choose your account</option>
@@ -200,75 +219,150 @@ function CustomerTransactionPage({
 
 
 
-<label>Recipient Account Number</label>
+
+
+<label style={{
+  display: "block",
+  fontSize: "14px",
+  fontWeight: 600,
+  color: "#334155",
+  marginBottom: "9px"
+}}>
+  Recipient Account Number
+</label>
 
 <div
   className="customer-recipient-search"
   style={{
     position: "relative",
-    width: "100%"
+    width: "100%",
+    marginBottom: "18px"
   }}
 >
-  <div className="customer-lookup-row">
-    <input
-      type="text"
-      placeholder="Search customer by name or account number..."
-      value={recipientSearch}
-      onFocus={() => setShowRecipientOptions(true)}
-      onChange={(e) => {
-        const value = e.target.value;
+  <div style={{
+    display: "flex",
+    alignItems: "stretch",
+    gap: "10px",
+    width: "100%"
+  }}>
 
-        setRecipientSearch(value);
+<input
+  type="text"
+  placeholder="Search by name or account number..."
+  value={recipientSearch || transferForm.destinationAccountNumber}
+  onFocus={(e) => {
+    e.currentTarget.style.borderColor = "#2563eb";
+    e.currentTarget.style.boxShadow =
+      "0 0 0 3px rgba(37,99,235,0.10)";
 
-        setTransferForm({
-          ...transferForm,
-          destinationAccountNumber: value,
-          destinationAccountId: ""
-        });
+    if (transferForm.sourceAccountId) {
+      setShowRecipientOptions(true);
+    }
+  }}
+  onChange={(e) => {
+    const value = e.target.value;
 
-        setRecipient(null);
-        setTransactionError("");
-        setTransactionMessage("");
-        setShowRecipientOptions(true);
-      }}
-      required
-    />
+    setRecipientSearch(value);
+
+    setTransferForm((previous) => ({
+      ...previous,
+      destinationAccountNumber: "",
+      destinationAccountId: ""
+    }));
+
+    setRecipient(null);
+    setTransactionError("");
+    setTransactionMessage("");
+    setShowRecipientOptions(true);
+  }}
+  onBlur={(e) => {
+    e.currentTarget.style.borderColor = "#cbd5e1";
+    e.currentTarget.style.boxShadow = "none";
+  }}
+  required
+  style={{
+    flex: 1,
+    minWidth: 0,
+    height: "46px",
+    padding: "0 14px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "10px",
+    outline: "none",
+    fontSize: "14px",
+    color: "#1e293b",
+    background: "#ffffff",
+    boxSizing: "border-box",
+    transition: "border-color 0.2s, box-shadow 0.2s"
+  }}
+/>
+
+
 
     <button
       type="button"
-      onClick={lookupRecipient}
-      disabled={lookupLoading}
+      onClick={() => {
+        setShowRecipientOptions(false);
+        lookupRecipient();
+      }}
+      disabled={lookupLoading || !transferForm.destinationAccountNumber}
+      style={{
+        height: "46px",
+        minWidth: "112px",
+        padding: "0 17px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "7px",
+        border: "none",
+        borderRadius: "10px",
+        background: lookupLoading || !transferForm.destinationAccountNumber
+          ? "#94a3b8"
+          : "#2563eb",
+        color: "#ffffff",
+        fontSize: "14px",
+        fontWeight: 600,
+        cursor: lookupLoading || !transferForm.destinationAccountNumber
+          ? "not-allowed"
+          : "pointer",
+        whiteSpace: "nowrap",
+        transition: "background 0.2s"
+      }}
     >
       <Search size={17} />
       {lookupLoading ? "Checking..." : "Verify"}
     </button>
   </div>
 
-{showRecipientOptions && (    <div
-      style={{
-        position: "absolute",
-        top: "calc(100% + 6px)",
-        left: 0,
-        right: 0,
-        maxHeight: "220px",
-        overflowY: "auto",
-        overflowX: "hidden",
-        backgroundColor: "#ffffff",
-        border: "1px solid #d5dce6",
-        borderRadius: "10px",
-        boxShadow: "0 8px 20px rgba(0, 0, 0, 0.14)",
-        zIndex: 9999
-      }}
-    >
+  {showRecipientOptions && transferForm.sourceAccountId && (
+    <div style={{
+      position: "absolute",
+      top: "calc(100% + 7px)",
+      left: 0,
+      right: 0,
+      maxHeight: "240px",
+      overflowY: "auto",
+      overflowX: "hidden",
+      background: "#ffffff",
+      border: "1px solid #e2e8f0",
+      borderRadius: "12px",
+      boxShadow: "0 12px 28px rgba(15,23,42,0.13)",
+      zIndex: 9999,
+      padding: "5px"
+    }}>
       {recipientSearchLoading ? (
-        <div style={{ padding: "14px 18px", color: "#64748b" }}>
-          Searching...
+        <div style={{
+          padding: "16px",
+          textAlign: "center",
+          color: "#64748b",
+          fontSize: "13px"
+        }}>
+          Loading beneficiaries...
         </div>
-      ) : recipientOptions.length > 0 ? (
-        recipientOptions.map((account, index) => (
+      ) : filteredRecipientOptions.length > 0 ? (
+        filteredRecipientOptions.map((account, index) => (
           <button
             type="button"
-            key={account.accountId}
+            key={account.beneficiaryId}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => handleRecipientSelect(account)}
             style={{
@@ -276,49 +370,92 @@ function CustomerTransactionPage({
               flexDirection: "column",
               alignItems: "flex-start",
               width: "100%",
-              padding: "12px 18px",
+              padding: "12px 14px",
               border: "none",
-              borderBottom:
-                index !== recipientOptions.length - 1
-                  ? "1px solid #e5e7eb"
-                  : "none",
-              backgroundColor: "#ffffff",
+              borderBottom: index !== filteredRecipientOptions.length - 1
+                ? "1px solid #f1f5f9"
+                : "none",
+              borderRadius: "8px",
+              background: "#ffffff",
               cursor: "pointer",
               textAlign: "left",
-              gap: "4px"
+              gap: "5px",
+              transition: "background 0.15s"
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = "#f5f7fb";
+              e.currentTarget.style.background = "#eff6ff";
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = "#ffffff";
+              e.currentTarget.style.background = "#ffffff";
             }}
           >
-            <span style={{ fontSize: "15px", fontWeight: 600, color: "#1e3357" }}>
-              {account.customerName}
-            </span>
-            <span style={{ fontSize: "13px", color: "#647895" }}>
-              {account.accountNumber}
-            </span>
+           <span style={{
+             fontSize: "14px",
+             fontWeight: 600,
+             color: "#1e293b"
+           }}>
+             {account.accountNumber}
+           </span>
           </button>
         ))
       ) : (
-        <div style={{ padding: "14px 18px", color: "#64748b" }}>
-          No matching customer or account found.
+        <div style={{
+          padding: "16px",
+          textAlign: "center",
+          color: "#64748b",
+          fontSize: "13px"
+        }}>
+          {recipientOptions.length === 0
+            ? "No saved beneficiaries for this account."
+            : "No matching beneficiary found."}
         </div>
       )}
     </div>
   )}
-
 </div>
 
-            {recipient && (
-              <div className="recipient-confirmation">
-                <strong>Recipient verified</strong>
-                <p>{recipient.customerName}</p>
-                <span>{recipient.accountNumber}</span>
-              </div>
-            )}
+{recipient && (
+  <div style={{
+    display: "flex",
+    flexDirection: "column",
+    gap: "7px",
+    padding: "15px 17px",
+    marginBottom: "20px",
+    background: "#f0fdf4",
+    border: "1px solid #bbf7d0",
+    borderRadius: "12px"
+  }}>
+    <div style={{
+      display: "flex",
+      alignItems: "center",
+      gap: "7px",
+      color: "#15803d",
+      fontSize: "14px",
+      fontWeight: 700
+    }}>
+      <CheckCircle2 size={18} />
+      Recipient verified
+    </div>
+
+    <p style={{
+      margin: 0,
+      color: "#166534",
+      fontSize: "15px",
+      fontWeight: 600
+    }}>
+   {recipient.customerName || recipient.beneficiaryName || "Verified recipient"}
+    </p>
+
+    <span style={{
+      color: "#475569",
+      fontSize: "13px"
+    }}>
+      {recipient.accountNumber}
+    </span>
+  </div>
+)}
+
+
 
             <label>Amount (₹)</label>
             <input
