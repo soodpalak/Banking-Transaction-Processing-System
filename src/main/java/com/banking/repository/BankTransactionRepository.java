@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
-
+// Provides database operations for retrieving and searching bank transactions.
 public interface BankTransactionRepository
         extends JpaRepository<BankTransaction, String> {
 
@@ -19,7 +19,7 @@ public interface BankTransactionRepository
     List<BankTransaction> findByType(String type);
 
     long countByStatus(String status);
-
+    // Retrieves the 10 most recently created transactions.
     List<BankTransaction> findTop10ByOrderByCreatedAtDesc();
 
     Page<BankTransaction> findByStatusAndType(
@@ -28,7 +28,8 @@ public interface BankTransactionRepository
             Pageable pageable
     );
 
-    // Search successful transactions across all database records
+    // Searches successful transactions by transaction ID, account number or customer name.
+    // Fetches related account and customer details to avoid unnecessary database queries.
     @EntityGraph(attributePaths = {
             "sourceAccount",
             "sourceAccount.customer",
@@ -57,8 +58,8 @@ public interface BankTransactionRepository
             Pageable pageable
     );
 
-    // Fetch all transactions involving a customer
-
+    // Retrieves all transactions in which the customer is the sender or recipient.
+    // Loads related account and customer details along with transaction records.
     @EntityGraph(attributePaths = {
             "sourceAccount",
             "sourceAccount.customer",

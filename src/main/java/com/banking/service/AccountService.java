@@ -22,7 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
-
+// Handles account creation, retrieval, status updates and recipient verification.
 @Service
 public class AccountService {
 
@@ -45,7 +45,7 @@ public class AccountService {
         this.customerRepository = customerRepository;
         this.sequenceRepository = sequenceRepository;
     }
-
+    // Retrieves all bank accounts and converts them into response DTOs.
     @Transactional(readOnly = true)
     public List<AccountResponse> getAllAccounts() {
 
@@ -60,6 +60,7 @@ public class AccountService {
 
         return accounts;
     }
+    // Retrieves accounts with pagination and supports searching by account details or customer ID.
     @Transactional(readOnly = true)
     public Page<AccountResponse> getAccountsPage(String search, Pageable pageable) {
 
@@ -80,7 +81,7 @@ public class AccountService {
                 pageable
         ).map(this::convertToResponse);
     }
-
+    // Fetches an account by ID and throws an exception if it does not exist.
     @Transactional(readOnly = true)
     public AccountResponse getAccountById(Long id) {
 
@@ -92,7 +93,7 @@ public class AccountService {
 
         return convertToResponse(account);
     }
-
+    // Updates an account's status after validating the requested status.
     @Transactional
     public AccountResponse updateAccountStatus(Long accountId, String status) {
 
@@ -101,7 +102,7 @@ public class AccountService {
         if (!updatedStatus.equals("ACTIVE") && !updatedStatus.equals("INACTIVE")) {
             throw new IllegalArgumentException("Status must be ACTIVE or INACTIVE");
         }
-
+// Locks the account row to prevent concurrent status updates.
         Account account = accountRepository.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Account not found with ID: " + accountId
@@ -124,7 +125,7 @@ public class AccountService {
         return convertToResponse(updatedAccount);
     }
 
-
+    // Creates a new bank account with a unique sequential account number.
     @Transactional
     public AccountResponse createAccount(AccountRequest request) {
 
@@ -137,16 +138,17 @@ public class AccountService {
                         "Customer not found with ID: "
                                 + request.getCustomerId()));
 
-        // Lock sequence row to prevent duplicate account numbers
+        // Locks the sequence row to prevent duplicate account number generation during concurrent requests.
         AccountNumberSequence sequence = sequenceRepository
                 .findByNameForUpdate("ACCOUNT")
                 .orElseThrow(() -> new IllegalStateException(
                         "Account number sequence is not initialized"));
 
-        // Generate next sequential account number
+// Generates the next account number using the locked sequence value.
         long nextNumber = sequence.getLastNumber() + 1;
 
         sequence.setLastNumber(nextNumber);
+        // Updates the sequence so the generated number is not reused.
         sequenceRepository.save(sequence);
 
         String generatedAccountNumber = "ACC" + nextNumber;
@@ -165,6 +167,7 @@ public class AccountService {
         );
 
         Account savedAccount = accountRepository.saveAndFlush(account);
+        // Refreshes the saved account to retrieve the latest database-generated values.
         entityManager.refresh(savedAccount);
 
         logger.info(
@@ -175,7 +178,7 @@ public class AccountService {
 
         return convertToResponse(savedAccount);
     }
-
+    // Retrieves all accounts belonging to a specific customer.
     @Transactional(readOnly = true)
     public List<AccountResponse> getAccountsByCustomerId(Long customerId) {
 
@@ -197,7 +200,7 @@ public class AccountService {
 
         return accounts;
     }
-
+    // Converts an Account entity into an AccountResponse DTO.
     private AccountResponse convertToResponse(Account account) {
 
         return new AccountResponse(
@@ -210,6 +213,7 @@ public class AccountService {
                 account.getCreatedAt()
         );
     }
+    // Searches active recipient accounts by account number or customer name.
     @Transactional(readOnly = true)
     public List<AccountLookupResponse> searchRecipientAccounts(String search) {
 
@@ -226,6 +230,7 @@ public class AccountService {
                 ))
                 .toList();
     }
+    // Verifies that the requested recipient account exists and is active.
     @Transactional(readOnly = true)
     public AccountLookupResponse lookupAccountForCustomer(String accountNumber) {
 

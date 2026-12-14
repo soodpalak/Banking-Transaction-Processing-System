@@ -12,18 +12,19 @@ import org.springframework.data.domain.Pageable;
 
 
 import java.util.Optional;
-
+// Provides database operations for retrieving and managing customer records.
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
-
+    // Finds a customer using their registered email address.
     Optional<Customer> findByEmail(String email);
 
     Optional<Customer> findByPhone(String phone);
-
+    // Acquires an exclusive lock to prevent concurrent modifications to customer data.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM Customer c WHERE c.customerId = :customerId")
     Optional<Customer> findByIdForUpdate(
             @Param("customerId") Long customerId
     );
+    // Searches customers by name, email, phone number or customer ID with pagination.
     @Query("""
     SELECT c FROM Customer c
     WHERE (

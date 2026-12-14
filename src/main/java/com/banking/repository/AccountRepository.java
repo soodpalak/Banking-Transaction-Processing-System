@@ -11,13 +11,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import java.util.Optional;
 import java.util.List;
-
+// Provides database operations for retrieving and managing bank accounts.
 public interface AccountRepository extends JpaRepository<Account, Long> {
+    // Acquires an exclusive lock to prevent concurrent modifications to an account.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM Account a WHERE a.accountId = :accountId")
     Optional<Account> findByIdForUpdate(
             @Param("accountId") Long accountId);
-
+    // Finds an account using its unique account number.
     Optional<Account> findByAccountNumber(String accountNumber);
 
     List<Account> findByCustomer_CustomerId(Long customerId);
@@ -31,6 +32,7 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
             Long accountId,
             Long customerId
     );
+    // Searches accounts by account number, customer name or customer ID with pagination.
     @Query("""
     SELECT a FROM Account a
     WHERE (
@@ -45,6 +47,7 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
             @Param("customerId") Long customerId,
             Pageable pageable
     );
+    // Searches only active accounts that can be selected as transfer recipients.
     @Query("""
     SELECT a FROM Account a
     WHERE a.status = 'ACTIVE'

@@ -22,24 +22,24 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
-
+// Handles report generation, data validation and conversion of query results into response DTOs.
 @Service
 @Transactional(readOnly = true)
 public class ReportService {
 
     private final ReportRepository reportRepository;
     private final CustomerRepository customerRepository;
-
+    // Defines the transaction types allowed in customer transaction history reports.
     private static final Set<String> TRANSACTION_TYPES =
             Set.of("DEPOSIT", "WITHDRAWAL", "TRANSFER");
-
+    // Injects repositories required to retrieve report and customer data.
     public ReportService(
             ReportRepository reportRepository,
             CustomerRepository customerRepository) {
         this.reportRepository = reportRepository;
         this.customerRepository = customerRepository;
     }
-
+    // Retrieves the top 10 accounts based on successful transaction activity.
     public List<TopAccountReportResponse> getTopAccounts() {
         return reportRepository.findTop10AccountsByTransactionVolume()
                 .stream()
@@ -51,7 +51,7 @@ public class ReportService {
                 ))
                 .toList();
     }
-
+    // Retrieves failed transaction statistics grouped by failure category.
     public List<FailedReasonReportResponse> getFailedReasonReport() {
         return reportRepository.findFailedTransactionsByReason()
                 .stream()
@@ -62,21 +62,20 @@ public class ReportService {
                 ))
                 .toList();
     }
-
+    // Retrieves daily transaction counts and amounts for reporting.
     public List<DailyTransactionReportResponse> getDailyTransactionReport() {
         return reportRepository.findDailyTransactionAmounts()
                 .stream()
                 .map(this::mapDailyTransaction)
                 .toList();
     }
-
+    // Retrieves daily transaction reports with pagination support.
     public Page<DailyTransactionReportResponse> getDailyTransactionReportPage(
             Pageable pageable) {
-
         return reportRepository.findDailyTransactionAmountsPage(pageable)
                 .map(this::mapDailyTransaction);
     }
-
+    // Retrieves accounts above the specified transaction threshold with pagination.
     public List<AccountTransactionCountResponse>
     getAccountsWithMoreThanNTransactions(long threshold) {
 
@@ -94,7 +93,7 @@ public class ReportService {
                 .map(this::mapAccountTransactionCount)
                 .getContent();
     }
-
+    // Retrieves accounts above the specified transaction threshold with pagination.
     public Page<AccountTransactionCountResponse>
     getAccountsWithMoreThanNTransactionsPage(
             long threshold,
@@ -108,7 +107,7 @@ public class ReportService {
     }
 
 
-
+    // Retrieves a customer's transaction history after validating the customer and transaction type.
     public Page<CustomerTransactionHistoryResponse>
     getCustomerTransactionHistoryPage(
             Long customerId,
@@ -134,14 +133,14 @@ public class ReportService {
                 )
                 .map(this::mapCustomerTransaction);
     }
-
+    // Finds a customer by ID or throws an exception if the customer does not exist.
     private Customer findCustomer(Long customerId) {
         return customerRepository.findById(customerId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Customer not found with ID: " + customerId
                 ));
     }
-
+    // Ensures that the transaction count threshold is not negative.
     private void validateThreshold(long threshold) {
         if (threshold < 0) {
             throw new IllegalArgumentException(
@@ -149,7 +148,7 @@ public class ReportService {
             );
         }
     }
-
+    // Converts a daily transaction query result into a response DTO.
     private DailyTransactionReportResponse mapDailyTransaction(
             Object[] row) {
 
@@ -160,7 +159,7 @@ public class ReportService {
                 toBigDecimal(row[3])
         );
     }
-
+    // Converts an account transaction count query result into a response DTO.
     private AccountTransactionCountResponse mapAccountTransactionCount(
             Object[] row) {
 
@@ -171,7 +170,7 @@ public class ReportService {
                 toLong(row[3])
         );
     }
-
+    // Converts a customer transaction history query result into a response DTO.
     private CustomerTransactionHistoryResponse mapCustomerTransaction(
             Object[] row) {
 
@@ -185,11 +184,11 @@ public class ReportService {
                 toLocalDateTime(row[6])
         );
     }
-
+    // Converts a query result into Long and handles null values.
     private Long toLong(Object value) {
         return value == null ? 0L : ((Number) value).longValue();
     }
-
+    // Converts a query result into BigDecimal while handling different numeric types.
     private BigDecimal toBigDecimal(Object value) {
         if (value == null) {
             return BigDecimal.ZERO;
@@ -201,7 +200,7 @@ public class ReportService {
 
         return new BigDecimal(value.toString());
     }
-
+    // Converts supported date values into LocalDate.
     private LocalDate toLocalDate(Object value) {
         if (value instanceof Date) {
             return ((Date) value).toLocalDate();
@@ -213,7 +212,7 @@ public class ReportService {
 
         return LocalDate.parse(value.toString());
     }
-
+    // Converts supported timestamp values into LocalDateTime.
     private LocalDateTime toLocalDateTime(Object value) {
         if (value == null) {
             return null;

@@ -9,9 +9,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
-
+// Provides database queries for generating banking reports and statistics.
 public interface ReportRepository extends JpaRepository<BankTransaction, String> {
-
+    // Retrieves the top 10 accounts based on successful transaction volume.
     @Query(value = """
         SELECT a.account_id,
                a.account_number,
@@ -28,7 +28,7 @@ public interface ReportRepository extends JpaRepository<BankTransaction, String>
         LIMIT 10
         """, nativeQuery = true)
     List<Object[]> findTop10AccountsByTransactionVolume();
-
+    // Groups failed transactions by error category and calculates failure counts.
     @Query(value = """
         SELECT error_category,
                CASE
@@ -42,7 +42,7 @@ public interface ReportRepository extends JpaRepository<BankTransaction, String>
         ORDER BY failure_count DESC
         """, nativeQuery = true)
     List<Object[]> findFailedTransactionsByReason();
-
+    // Calculates daily successful transaction counts and total amounts by transaction type.
     @Query(value = """
         SELECT DATE(created_at),
                type,
@@ -54,7 +54,7 @@ public interface ReportRepository extends JpaRepository<BankTransaction, String>
         ORDER BY DATE(created_at) DESC, type
         """, nativeQuery = true)
     List<Object[]> findDailyTransactionAmounts();
-
+    // Retrieves daily transaction reports with pagination support.
     @Query(
             value = """
             SELECT daily_report.report_date,
@@ -84,7 +84,7 @@ public interface ReportRepository extends JpaRepository<BankTransaction, String>
             nativeQuery = true
     )
     Page<Object[]> findDailyTransactionAmountsPage(Pageable pageable);
-
+    // Retrieves accounts having more transactions than the specified threshold.
     @Query(
             value = """
             SELECT a.account_id,
@@ -118,7 +118,7 @@ public interface ReportRepository extends JpaRepository<BankTransaction, String>
             @Param("threshold") long threshold,
             Pageable pageable
     );
-
+    // Retrieves a customer's transaction history filtered by transaction type and pagination.
     @Query(
             value = """
             SELECT t.transaction_id,

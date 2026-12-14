@@ -10,16 +10,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.io.IOException;
-
+// Intercepts customer requests to ensure the associated bank account is active.
 @Component
 public class CustomerAccountStatusInterceptor implements HandlerInterceptor {
 
     private final AccountRepository accountRepository;
-
+    // Injects AccountRepository to verify the customer's account status.
     public CustomerAccountStatusInterceptor(AccountRepository accountRepository) {
         this.accountRepository = accountRepository;
     }
-
+    // Checks the customer's session and account status before processing a request.
     @Override
     public boolean preHandle(
             HttpServletRequest request,
@@ -27,14 +27,14 @@ public class CustomerAccountStatusInterceptor implements HandlerInterceptor {
             Object handler) throws IOException {
 
         HttpSession session = request.getSession(false);
-
+// Allows requests that do not have an authenticated customer session.
         if (session == null || session.getAttribute("CUSTOMER_ID") == null) {
             return true;
         }
 
         String accountNumber =
                 (String) session.getAttribute("CUSTOMER_ACCOUNT_NUMBER");
-
+// Invalidates the session if the customer account number is missing.
         if (accountNumber == null) {
             session.invalidate();
             return rejectRequest(response);
@@ -43,7 +43,7 @@ public class CustomerAccountStatusInterceptor implements HandlerInterceptor {
         Account account = accountRepository
                 .findByAccountNumber(accountNumber)
                 .orElse(null);
-
+// Prevents access when the account does not exist or is not active.
         if (account == null || !"ACTIVE".equalsIgnoreCase(account.getStatus())) {
             session.invalidate();
             return rejectRequest(response);
@@ -51,7 +51,7 @@ public class CustomerAccountStatusInterceptor implements HandlerInterceptor {
 
         return true;
     }
-
+    // Returns an unauthorized response when the customer's account is inactive.
     private boolean rejectRequest(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");

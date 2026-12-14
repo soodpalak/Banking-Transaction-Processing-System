@@ -11,16 +11,17 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-
+// Handles transaction PIN verification and temporary PIN lock management.
 @Service
 public class TransactionPinService {
-
+    // Defines the maximum number of incorrect transaction PIN attempts allowed.
     private static final int MAX_ATTEMPTS = 5;
+    // Defines the duration of the temporary PIN lock after repeated incorrect attempts.
     private static final int LOCK_MINUTES = 15;
 
     private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
-
+    // Injects customer repository and password encoder for secure PIN verification.
     public TransactionPinService(
             CustomerRepository customerRepository,
             PasswordEncoder passwordEncoder) {
@@ -33,8 +34,9 @@ public class TransactionPinService {
             propagation = Propagation.REQUIRES_NEW,
             noRollbackFor = TransactionPinException.class
     )
+    // Verifies the customer's transaction PIN and manages failed verification attempts.
     public void verifyPin(Long customerId, String pin) {
-
+// Locks the customer record to prevent concurrent PIN verification attempts.
         Customer customer = customerRepository.findByIdForUpdate(customerId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Customer not found"
@@ -49,7 +51,7 @@ public class TransactionPinService {
 
 
         LocalDateTime now = LocalDateTime.now();
-
+// Checks whether the customer is currently under a temporary PIN lock.
         if (customer.getPinLockedUntil() != null) {
 
             if (customer.getPinLockedUntil().isAfter(now)) {
@@ -59,17 +61,17 @@ public class TransactionPinService {
                         HttpStatus.LOCKED
                 );
             }
-
+// Resets the expired PIN lock and failed attempt counter.
             customer.setPinLockedUntil(null);
             customer.setPinAttempts(0);
         }
-
+// Validates the PIN format and compares it with the stored encrypted PIN.
         if (pin == null || !pin.matches("^[0-9]{4}$")
                 || !passwordEncoder.matches(pin, customer.getTransactionPinHash())) {
 
             int attempts = customer.getPinAttempts() + 1;
             customer.setPinAttempts(attempts);
-
+// Temporarily locks PIN verification after the maximum allowed failed attempts.
             if (attempts >= MAX_ATTEMPTS) {
 
                 customer.setPinLockedUntil(
@@ -89,7 +91,7 @@ public class TransactionPinService {
                             + " attempts remaining"
             );
         }
-
+// Resets failed attempt tracking after successful PIN verification.
         customer.setPinAttempts(0);
         customer.setPinLockedUntil(null);
 

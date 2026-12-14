@@ -149,7 +149,7 @@ public class BeneficiaryService {
 
         Beneficiary savedBeneficiary =
                 beneficiaryRepository.saveAndFlush(beneficiary);
-// Refreshes the saved entity to retrieve its latest database-generated values.
+        // Refreshes the saved entity to retrieve its latest database-generated values.
         entityManager.refresh(savedBeneficiary);
 
         return convertToResponse(savedBeneficiary);

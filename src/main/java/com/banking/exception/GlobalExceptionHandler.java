@@ -22,7 +22,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
-
+// Handles application-wide exceptions and returns consistent API error responses.
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -31,11 +31,12 @@ public class GlobalExceptionHandler {
 
     private final TransactionFailureService transactionFailureService;
 
+    // Injects the service responsible for recording failed transactions.
     public GlobalExceptionHandler(
             TransactionFailureService transactionFailureService) {
         this.transactionFailureService = transactionFailureService;
     }
-
+    // Handles repeated transaction requests and returns the appropriate HTTP response.
     @ExceptionHandler(TransactionReplayException.class)
     public ResponseEntity<Map<String, Object>> handleTransactionReplay(
             TransactionReplayException exception) {
@@ -58,7 +59,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(httpStatus).body(response);
     }
-
+    // Handles transaction PIN verification errors.
     @ExceptionHandler(TransactionPinException.class)
     public ResponseEntity<Map<String, Object>> handleTransactionPin(
             TransactionPinException exception) {
@@ -80,7 +81,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(status).body(response);
     }
-
+    // Handles conflicts caused by duplicate resources.
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<Map<String, Object>> handleDuplicateResource(
             DuplicateResourceException exception) {
@@ -96,7 +97,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
-
+    // Collects request validation errors and returns them in a structured response.
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidationErrors(
             MethodArgumentNotValidException exception) {
@@ -131,7 +132,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
-
+    // Records failed transaction attempts when the request contains an invalid amount.
     private void recordInvalidAmountIfRequired(
             MethodArgumentNotValidException exception) {
 
@@ -139,7 +140,7 @@ public class GlobalExceptionHandler {
                 .getFieldErrors()
                 .stream()
                 .anyMatch(error -> error.getField().equals("amount"));
-
+// Skips failure recording when the validation error is unrelated to the amount field.
         if (!invalidAmount) {
             return;
         }
@@ -151,7 +152,7 @@ public class GlobalExceptionHandler {
         BigDecimal amount = null;
         Long sourceAccountId = null;
         Long destinationAccountId = null;
-
+// Extracts transaction details based on the type of request received.
         if (target instanceof DepositRequest request) {
 
             transactionId = request.getTransactionId();
@@ -178,14 +179,14 @@ public class GlobalExceptionHandler {
             sourceAccountId = request.getSourceAccountId();
             destinationAccountId = request.getDestinationAccountId();
         }
-
+// Ensures sufficient transaction details are available before recording the failure.
         if (transactionId == null || transactionId.isBlank() || type == null) {
             logger.warn(
                     "Invalid amount failure could not be recorded because transaction details are missing"
             );
             return;
         }
-
+// Removes invalid account IDs before saving the failed transaction.
         if (sourceAccountId != null && sourceAccountId <= 0) {
             sourceAccountId = null;
         }
@@ -193,11 +194,11 @@ public class GlobalExceptionHandler {
         if (destinationAccountId != null && destinationAccountId <= 0) {
             destinationAccountId = null;
         }
-
+// Determines the reason for the invalid amount failure.
         String reason = amount == null
                 ? "Transaction amount is required"
                 : "Transaction amount must be greater than zero";
-
+// Saves the invalid amount attempt for administrative tracking.
         try {
             transactionFailureService.recordFailure(
                     transactionId,
@@ -211,6 +212,7 @@ public class GlobalExceptionHandler {
                     reason,
                     0L
             );
+            // Logs recording failures without interrupting the original validation response.
         } catch (Exception recordingException) {
             logger.error(
                     "Could not record invalid amount attempt: transactionId={}",
@@ -219,7 +221,7 @@ public class GlobalExceptionHandler {
             );
         }
     }
-
+    // Handles requests for resources that do not exist.
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleResourceNotFound(
             ResourceNotFoundException exception) {
@@ -235,7 +237,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
     }
-
+    // Handles invalid arguments supplied to application methods
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(
             IllegalArgumentException exception) {
@@ -251,7 +253,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
-
+    // Handles operations that conflict with the current application state.
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalState(
             IllegalStateException exception) {
@@ -267,7 +269,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
-
+    // Handles database constraint violations and integrity conflicts.
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(
             DataIntegrityViolationException exception) {

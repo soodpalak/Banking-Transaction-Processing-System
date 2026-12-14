@@ -16,7 +16,6 @@ import org.springframework.data.domain.Pageable;
 import com.banking.exception.DuplicateResourceException;
 import com.banking.exception.ResourceNotFoundException;
 import com.banking.exception.TransactionReplayException;
-
 import com.banking.repository.AccountRepository;
 import com.banking.repository.BankTransactionRepository;
 import com.banking.repository.FailedTransactionRepository;
@@ -34,10 +33,10 @@ import org.springframework.transaction.annotation.Isolation;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Objects;
-
+// Handles banking transactions, validation, concurrency and transaction auditing.
 @Service
 public class TransactionService {
-
+    // Provides logs for transaction processing, failures and execution time tracking.
     private static final Logger logger =
             LoggerFactory.getLogger(TransactionService.class);
 
@@ -47,6 +46,7 @@ public class TransactionService {
     private final TransactionFailureService transactionFailureService;
     private final TransactionAuditRepository transactionAuditRepository;
     private final TransactionPinService transactionPinService;
+    // Injects repositories and services required for transaction processing and auditing.
     public TransactionService(
             AccountRepository accountRepository,
             BankTransactionRepository bankTransactionRepository,
@@ -62,15 +62,13 @@ public class TransactionService {
         this.transactionAuditRepository = transactionAuditRepository;
         this.transactionPinService = transactionPinService;
     }
-
+    // Calculates transaction execution time in milliseconds.
     private long calculateDuration(long startTimeNanos) {
         return (System.nanoTime() - startTimeNanos) / 1_000_000;
     }
 
 
-    // COMMON IDEMPOTENCY CHECK
-
-
+// Checks existing transaction IDs to prevent duplicate transaction execution.
     private TransactionResult checkExistingTransaction(
             String transactionId,
             String type,
@@ -103,7 +101,7 @@ public class TransactionService {
                         && existing.getAmount().compareTo(amount) == 0
                         && Objects.equals(existingSourceId, sourceAccountId)
                         && Objects.equals(existingDestinationId, destinationAccountId);
-
+// Rejects reuse of a transaction ID with different transaction details.
         if (!sameRequest) {
 
             long startTimeNanos = System.nanoTime();
@@ -131,7 +129,7 @@ public class TransactionService {
             );
         }
 
-        // Replay the original failure instead of executing again.
+        // Replays the original failure response without processing the transaction again.
         if ("FAILED".equals(existing.getStatus())) {
 
             FailedTransaction failure =
@@ -154,7 +152,7 @@ public class TransactionService {
                     failure.getResponseMessage()
             );
         }
-
+// Prevents execution when the existing transaction is not in a final successful state.
         if (!"SUCCESS".equals(existing.getStatus())) {
             throw new DuplicateResourceException(
                     "Transaction is already being processed or has an unknown status"
@@ -165,7 +163,7 @@ public class TransactionService {
                 "Successful transaction replayed: transactionId={}",
                 transactionId
         );
-
+// Reconstructs the original successful transaction response for an idempotent request.
         TransactionResponse response = new TransactionResponse(
                 existing.getTransactionId(),
                 existing.getType(),
@@ -182,8 +180,7 @@ public class TransactionService {
     }
 
 
-    // CUSTOMER ACCOUNT OWNERSHIP VALIDATION
-
+    // Validates account existence and ownership before customer transactions.
     private void validateCustomerAccount(
             Long accountId,
             Long customerId,
@@ -194,7 +191,7 @@ public class TransactionService {
 
         Account account = accountRepository.findById(accountId)
                 .orElse(null);
-
+// Records the failure when the requested account does not exist.
         if (account == null) {
             registerFailureAfterRollback(
                     transactionId,
@@ -218,8 +215,7 @@ public class TransactionService {
         }
     }
 
-    // CUSTOMER DEPOSIT
-
+    // Verifies the customer's PIN and account ownership before processing a deposit.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult depositForCustomer(
             DepositRequest request, Long customerId) {
@@ -238,8 +234,7 @@ public class TransactionService {
         return deposit(request);
     }
 
-    // CUSTOMER WITHDRAWAL
-
+// Verifies the customer's PIN and account ownership before processing a withdrawal.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult withdrawForCustomer(
             WithdrawalRequest request, Long customerId) {
@@ -258,8 +253,7 @@ public class TransactionService {
         return withdraw(request);
     }
 
-    // CUSTOMER TRANSFER
-
+    // Verifies the customer's PIN and source account ownership before processing a transfer.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult transferForCustomer(
             TransferRequest request, Long customerId) {
@@ -279,9 +273,7 @@ public class TransactionService {
     }
 
 
-    // DEPOSIT
-
- //   @Transactional
+    // Processes deposits with validation, idempotency and account-level locking.
  @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult deposit(DepositRequest request) {
 
@@ -302,7 +294,7 @@ public class TransactionService {
             );
         }
 
-        // Check before acquiring account lock.
+     // Checks for an existing transaction before acquiring the account lock.
         TransactionResult existingResult = checkExistingTransaction(
                 request.getTransactionId(),
                 "DEPOSIT",
@@ -340,7 +332,7 @@ public class TransactionService {
                     return new ResourceNotFoundException("Account not found");
                 });
 
-        // Check again after acquiring the lock.
+     // Rechecks idempotency after acquiring the lock to prevent concurrent duplicate execution.
         existingResult = checkExistingTransaction(
                 request.getTransactionId(),
                 "DEPOSIT",
@@ -352,7 +344,7 @@ public class TransactionService {
         if (existingResult != null) {
             return existingResult;
         }
-
+// Rejects deposits into accounts that are not active.
         if (!"ACTIVE".equals(account.getStatus())) {
 
             registerFailureAfterRollback(
@@ -370,13 +362,13 @@ public class TransactionService {
 
             throw new IllegalStateException("Account is not active");
         }
-
+// Calculates and updates the account balance for the deposit.
         BigDecimal updatedBalance =
                 account.getBalance().add(request.getAmount());
 
         account.setBalance(updatedBalance);
         accountRepository.save(account);
-
+// Creates a successful transaction record for the deposit.
         BankTransaction transaction = new BankTransaction();
 
         transaction.setTransactionId(request.getTransactionId());
@@ -389,7 +381,7 @@ public class TransactionService {
         bankTransactionRepository.saveAndFlush(transaction);
 
         Long durationMs = calculateDuration(startTimeNanos);
-
+// Records an audit entry after the deposit is successfully processed.
         recordSuccessAudit(
                 transaction,
                 "DEPOSIT_SUCCESS",
@@ -418,9 +410,7 @@ public class TransactionService {
         return new TransactionResult(response, true);
     }
 
-    // WITHDRAWAL
-
-    // @Transactional
+    // Processes withdrawals with validation, idempotency and account-level locking.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult withdraw(WithdrawalRequest request) {
 
@@ -489,7 +479,7 @@ public class TransactionService {
         if (existingResult != null) {
             return existingResult;
         }
-
+// Rejects withdrawals from accounts that are not active.
         if (!"ACTIVE".equals(account.getStatus())) {
 
             registerFailureAfterRollback(
@@ -507,7 +497,7 @@ public class TransactionService {
 
             throw new IllegalStateException("Account is not active");
         }
-
+// Checks whether the account has sufficient balance for the withdrawal.
         if (account.getBalance().compareTo(request.getAmount()) < 0) {
 
             registerFailureAfterRollback(
@@ -525,13 +515,13 @@ public class TransactionService {
 
             throw new IllegalArgumentException("Insufficient balance");
         }
-
+// Deducts the withdrawal amount from the account balance.
         BigDecimal updatedBalance =
                 account.getBalance().subtract(request.getAmount());
 
         account.setBalance(updatedBalance);
         accountRepository.save(account);
-
+// Creates a successful transaction record for the withdrawal.
         BankTransaction transaction = new BankTransaction();
 
         transaction.setTransactionId(request.getTransactionId());
@@ -543,7 +533,7 @@ public class TransactionService {
         bankTransactionRepository.saveAndFlush(transaction);
 
         Long durationMs = calculateDuration(startTimeNanos);
-
+// Records an audit entry after the withdrawal is successfully processed.
         recordSuccessAudit(
                 transaction,
                 "WITHDRAWAL_SUCCESS",
@@ -572,9 +562,7 @@ public class TransactionService {
         return new TransactionResult(response, true);
     }
 
-    // TRANSFER
-
-   // @Transactional
+// Processes transfers with validation, idempotency and safe account locking.
    @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransactionResult transfer(TransferRequest request) {
 
@@ -595,7 +583,7 @@ public class TransactionService {
                     "Transfer amount must be greater than zero"
             );
         }
-
+// Prevents transfers between the same source and destination account.
        if (Objects.equals(
                request.getSourceAccountId(),
                request.getDestinationAccountId())) {
@@ -724,7 +712,7 @@ public class TransactionService {
                     });
         }
 
-        // Check again after acquiring both locks.
+       // Rechecks idempotency after both account locks have been acquired.
         existingResult = checkExistingTransaction(
                 request.getTransactionId(),
                 "TRANSFER",
@@ -736,7 +724,7 @@ public class TransactionService {
         if (existingResult != null) {
             return existingResult;
         }
-
+// Ensures both source and destination accounts are active before transferring funds.
         if (!"ACTIVE".equals(sourceAccount.getStatus()) ||
                 !"ACTIVE".equals(destinationAccount.getStatus())) {
 
@@ -757,7 +745,7 @@ public class TransactionService {
                     "Both accounts must be active"
             );
         }
-
+// Verifies that the source account has sufficient balance for the transfer.
         if (sourceAccount.getBalance().compareTo(
                 request.getAmount()) < 0) {
 
@@ -776,7 +764,7 @@ public class TransactionService {
 
             throw new IllegalArgumentException("Insufficient balance");
         }
-
+// Calculates the updated balances for both accounts.
         BigDecimal updatedSourceBalance =
                 sourceAccount.getBalance().subtract(request.getAmount());
 
@@ -788,7 +776,7 @@ public class TransactionService {
 
         accountRepository.save(sourceAccount);
         accountRepository.save(destinationAccount);
-
+// Creates a successful transaction record linking both accounts.
         BankTransaction transaction = new BankTransaction();
 
         transaction.setTransactionId(request.getTransactionId());
@@ -801,7 +789,7 @@ public class TransactionService {
         bankTransactionRepository.saveAndFlush(transaction);
 
         Long durationMs = calculateDuration(startTimeNanos);
-
+// Records an audit entry after the transfer is successfully processed.
         recordSuccessAudit(
                 transaction,
                 "TRANSFER_SUCCESS",
@@ -831,8 +819,7 @@ public class TransactionService {
         return new TransactionResult(response, true);
     }
 
-    // REGISTER FAILURE AFTER ORIGINAL TRANSACTION ROLLBACK
-
+    // Registers failure recording to execute after the original transaction completes.
     private void registerFailureAfterRollback(
             String transactionId,
             String type,
@@ -844,7 +831,7 @@ public class TransactionService {
             Integer httpStatus,
             String responseMessage,
             long startTimeNanos) {
-
+// Registers a callback to record failure details after transaction completion.
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
 
@@ -855,10 +842,12 @@ public class TransactionService {
                                 transactionId,
                                 status
                         );
+                        // Records failure details only when the original transaction has rolled back.
                         if (status ==
                                 TransactionSynchronization.STATUS_ROLLED_BACK) {
 
                             try {
+                                // Saves the failed transaction independently after the original rollback.
                                 transactionFailureService.recordFailure(
                                         transactionId,
                                         type,
@@ -872,7 +861,9 @@ public class TransactionService {
                                         calculateDuration(startTimeNanos)
                                 );
 
-                            } catch (Exception exception) {
+                            }
+                            // Logs failure recording errors without hiding the original transaction exception.
+                            catch (Exception exception) {
 
                                 logger.error(
                                         "Could not record failed transaction: transactionId={}, errorCategory={}",
@@ -893,8 +884,7 @@ public class TransactionService {
         );
     }
 
-    // RECORD SUCCESS AUDIT
-
+// Creates audit records for successfully completed transactions.
     private void recordSuccessAudit(
             BankTransaction transaction,
             String eventType,
@@ -912,8 +902,7 @@ public class TransactionService {
         transactionAuditRepository.save(audit);
     }
 
-    // CUSTOMER TRANSACTION HISTORY
-
+// Retrieves a customer's transaction history with pagination and account details.
     @Transactional(readOnly = true)
     public Page<TransactionResponse> getCustomerTransactions(
             Long customerId, Pageable pageable) {
@@ -946,7 +935,7 @@ public class TransactionService {
                 });
     }
 
-
+    // Retrieves successful transactions with search and pagination support.
     @Transactional(readOnly = true)
     public Page<TransactionResponse> getSuccessfulTransactions(
             String type, String search, Pageable pageable) {

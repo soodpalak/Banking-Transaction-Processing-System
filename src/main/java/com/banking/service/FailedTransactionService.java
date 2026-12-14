@@ -12,16 +12,16 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+// Handles retrieval, summarization and conversion of failed transaction records.
 @Service
 public class FailedTransactionService {
 
     private final FailedTransactionRepository failedTransactionRepository;
-
+    // Injects the repository used to access failed transaction records.
     public FailedTransactionService(FailedTransactionRepository failedTransactionRepository) {
         this.failedTransactionRepository = failedTransactionRepository;
     }
-
+    // Retrieves failed transaction counts grouped by failure category.
     @Transactional(readOnly = true)
     public Map<String, Long> getFailureSummary() {
         Map<String, Long> summary = new LinkedHashMap<>();
@@ -34,6 +34,7 @@ public class FailedTransactionService {
 
         return summary;
     }
+    // Retrieves failed transactions with category filtering, search and pagination.
     @Transactional(readOnly = true)
     public Page<FailedTransactionResponse> getFailedTransactions(
             String category,
@@ -47,7 +48,7 @@ public class FailedTransactionService {
                 .searchFailedTransactions(categoryValue, searchValue, pageable)
                 .map(this::convertToResponse);
     }
-
+    // Converts a FailedTransaction entity into a response DTO with account and customer details.
     private FailedTransactionResponse convertToResponse(FailedTransaction failed) {
 
         BankTransaction transaction = failed.getTransaction();

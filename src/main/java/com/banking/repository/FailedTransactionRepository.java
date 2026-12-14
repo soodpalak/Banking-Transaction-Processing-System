@@ -10,13 +10,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
-
+// Provides database operations for retrieving and searching failed transactions.
 public interface FailedTransactionRepository extends JpaRepository<FailedTransaction, Long> {
-
+    // Finds a failed transaction using its associated transaction ID.
     Optional<FailedTransaction> findByTransaction_TransactionId(String transactionId);
 
     List<FailedTransaction> findByErrorCategory(String errorCategory);
-
+    // Retrieves failed transactions with related account and customer details using pagination.
     @Override
     @EntityGraph(attributePaths = {
             "transaction",
@@ -26,12 +26,14 @@ public interface FailedTransactionRepository extends JpaRepository<FailedTransac
             "transaction.destinationAccount.customer"
     })
     Page<FailedTransaction> findAll(Pageable pageable);
+    // Counts failed transactions grouped by their error category.
     @Query(value = """
     SELECT error_category, COUNT(*) AS failure_count
     FROM FAILED_TRANSACTION
     GROUP BY error_category
     """, nativeQuery = true)
     List<Object[]> countFailedTransactionsByCategory();
+    // Searches failed transactions by category, reason, transaction type, account number or customer name.
     @Query(
             value = """
         SELECT f FROM FailedTransaction f
@@ -74,6 +76,7 @@ public interface FailedTransactionRepository extends JpaRepository<FailedTransac
             )
         """
     )
+    // Loads related transaction, account and customer details for the search results.
     @EntityGraph(attributePaths = {
             "transaction",
             "transaction.sourceAccount",
