@@ -14,7 +14,7 @@ The application follows a layered Spring Boot architecture:
 2. **Controllers:** Spring MVC controllers receive HTTP requests, validate request payloads, and return API responses.
 3. **Services:** Business rules and transaction workflows are implemented in service classes.
 4. **Repositories:** Spring Data JPA repositories handle database access.
-5. **Database:** MySQL stores customers, accounts, transactions, failed transactions, account-number sequence data, and audit records.
+5. **Database:** MySQL stores customers, accounts, beneficiaries, transactions, failed transactions, account-number sequence data, and audit records.
 
 This separation keeps HTTP handling, business logic, and persistence responsibilities distinct. It also makes service-level behavior easier to test.
 
@@ -89,6 +89,8 @@ The `FAILED_TRANSACTION` table stores failure information, including the transac
 
 The `TRANSACTION_AUDIT` table stores transaction-related audit events and timestamps. Audit records help trace transaction processing and investigate failures or rollbacks.
 
+The `BENEFICIARY` table stores saved beneficiary relationships between accounts. It references the owning account and the beneficiary account separately, allowing an account holder to save another account as a recipient. A uniqueness constraint prevents the same beneficiary account from being added more than once by the same owner, and a check constraint prevents an account from being added as its own beneficiary.
+
 The application also uses structured logging and centralized exception handling so that operational events and API errors can be diagnosed without relying only on database records.
 
 ## 7. Account Number Generation
@@ -107,6 +109,7 @@ The schema and reporting analysis include indexes for the following access patte
 
 - **Customer lookup:** unique email and phone fields support customer lookup and prevent duplicate contact details.
 - **Account lookup:** account number and customer relationship indexes support account retrieval and customer account listing.
+- **Beneficiary management:** the owner-account and beneficiary-account relationships support retrieving saved beneficiaries and resolving beneficiary accounts. A unique owner/beneficiary pair prevents duplicate entries.
 - **Transaction history:** source-account, destination-account, status, and creation-time indexes support transaction history and daily reporting.
 - **Failed transaction reporting:** failure-category and date indexing supports grouping/filtering failed transactions.
 - **Audit history:** transaction and event-time indexing supports retrieval of audit events for a transaction.
@@ -117,9 +120,9 @@ Indexes improve read and lookup performance but add storage and write overhead. 
 
 ## 9. Testing and Performance Validation
 
-The implementation is supported by automated tests for transaction behavior, including concurrent operations, rollback behavior, and idempotent request handling.
+The implementation is supported by automated service-level tests for transaction behavior. The separate performance benchmark evaluates concurrent transaction processing across different worker configurations.
 
-The performance benchmark exercises 200,000 transactions across worker configurations of 1, 5, 10, and 20. The recorded run completed all 200,000 transactions successfully, with zero failed benchmark operations, and the final balance verification matched.
+Each worker configuration was tested independently with 50,000 transactions, resulting in a total of 200,000 successful transactions across four benchmark runs. The recorded runs completed all 200,000 transactions successfully, with zero failed benchmark operations, and the final balance verification matched.
 
 | Workers | Time (seconds) | Successful | Failed | Throughput (TPS) | Peak active workers |
 |---:|---:|---:|---:|---:|---:|
@@ -154,6 +157,6 @@ The benchmark results are environment-specific and should be interpreted as meas
 
 ## 12. Summary
 
-The system combines database transactions, pessimistic account-row locking, consistent lock ordering, idempotency checks, database constraints, failure records, audit events, and targeted indexes to protect transaction integrity.
+The system combines database transactions, pessimistic account-row locking, consistent lock ordering, idempotency checks, database constraints, beneficiary management, failure records, audit events, and targeted indexes to protect transaction integrity.
 
 These decisions are intended to make concurrent money movement predictable, prevent duplicate processing, support investigation of failed operations, and provide a clear basis for testing and performance evaluation.

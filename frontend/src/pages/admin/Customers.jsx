@@ -57,16 +57,7 @@ useEffect(() => {
   loadCustomers();
 }, [page, pageSize, search]);
 
-//   const filteredCustomers = customers.filter((customer) => {
-//     const value = search.toLowerCase();
-//
-//     return (
-//       customer.fullName?.toLowerCase().includes(value) ||
-//       customer.email?.toLowerCase().includes(value) ||
-//       customer.phone?.includes(value) ||
-//       String(customer.customerId).includes(value)
-//     );
-//   });
+
 
   const openAddForm = () => {
     setEditingCustomer(null);

@@ -1,4 +1,3 @@
-
 import { useLocation } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import CustomerLayout from "../../components/customer/CustomerLayout";
@@ -664,13 +663,14 @@ recentTransactions={recentTransactions}
 
           lookupLoading={lookupLoading}
           lookupRecipient={lookupRecipient}
-                    recipientSearch={recipientSearch}
-                    setRecipientSearch={setRecipientSearch}
-                    recipientOptions={recipientOptions}
-                    recipientSearchLoading={recipientSearchLoading}
-                    showRecipientOptions={showRecipientOptions}
-                    setShowRecipientOptions={setShowRecipientOptions}
-                    handleRecipientSelect={handleRecipientSelect}
+          recipientSearch={recipientSearch}
+          setRecipientSearch={setRecipientSearch}
+          recipientOptions={recipientOptions}
+          recipientSearchLoading={recipientSearchLoading}
+          showRecipientOptions={showRecipientOptions}
+          setShowRecipientOptions={setShowRecipientOptions}
+          handleRecipientSelect={handleRecipientSelect}
+
           handleDeposit={handleDeposit}
           handleWithdrawal={handleWithdrawal}
           handleTransfer={handleTransfer}

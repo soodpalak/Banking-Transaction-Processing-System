@@ -12,7 +12,7 @@ import { apiRequest } from "../../services/api";
 
 function Dashboard() {
   const [summary, setSummary] = useState(null);
-//  const [recentTransactions, setRecentTransactions] = useState([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -21,13 +21,7 @@ function Dashboard() {
       setLoading(true);
       setError("");
 
-//       const [summaryData, transactionData] = await Promise.all([
-//         apiRequest("/api/dashboard/summary"),
-//         apiRequest("/api/dashboard/recent-transactions")
-//       ]);
-//
-//       setSummary(summaryData);
-//       setRecentTransactions(transactionData);
+
 const data = await apiRequest("/api/dashboard/summary");
 setSummary(data);
     } catch (err) {
@@ -182,67 +176,7 @@ setSummary(data);
         </section>
       </div>
 
-{/*       <section className="panel recent-transactions-panel"> */}
-{/*         <div className="panel-heading"> */}
-{/*           <div> */}
-{/*             <h3>Recent Transactions</h3> */}
-{/*             <p>Latest 10 transactions from the database</p> */}
-{/*           </div> */}
-{/*         </div> */}
 
-{/*         {recentTransactions.length === 0 ? ( */}
-{/*           <p className="activity-note">No transactions found.</p> */}
-{/*         ) : ( */}
-{/*           <div className="transactions-table-wrapper"> */}
-{/*             <table className="transactions-table"> */}
-{/*               <thead> */}
-{/*                 <tr> */}
-{/*                   <th>Transaction ID</th> */}
-{/*                   <th>Type</th> */}
-{/*                   <th>Source Account</th> */}
-{/*                   <th>Destination Account</th> */}
-{/*                   <th>Amount</th> */}
-{/*                   <th>Status</th> */}
-{/*                   <th>Date & Time</th> */}
-{/*                 </tr> */}
-{/*               </thead> */}
-
-{/*               <tbody> */}
-{/*                 {recentTransactions.map((transaction) => ( */}
-{/*                   <tr key={transaction.transactionId}> */}
-{/*                     <td>{transaction.transactionId}</td> */}
-{/*                     <td>{transaction.type}</td> */}
-{/*                     <td>{transaction.sourceAccountNumber || "—"}</td> */}
-{/*                     <td>{transaction.destinationAccountNumber || "—"}</td> */}
-{/*                     <td> */}
-{/*                       ₹{Number(transaction.amount).toLocaleString("en-IN", { */}
-{/*                         minimumFractionDigits: 2, */}
-{/*                         maximumFractionDigits: 2 */}
-{/*                       })} */}
-{/*                     </td> */}
-{/*                     <td> */}
-{/*                       <span */}
-{/*                         className={`transaction-status ${ */}
-{/*                           transaction.status === "SUCCESS" */}
-{/*                             ? "status-success" */}
-{/*                             : "status-failed" */}
-{/*                         }`} */}
-{/*                       > */}
-{/*                         {transaction.status} */}
-{/*                       </span> */}
-{/*                     </td> */}
-{/*                     <td> */}
-{/*                       {transaction.createdAt */}
-{/*                         ? new Date(transaction.createdAt).toLocaleString("en-IN") */}
-{/*                         : "—"} */}
-{/*                     </td> */}
-{/*                   </tr> */}
-{/*                 ))} */}
-{/*               </tbody> */}
-{/*             </table> */}
-{/*           </div> */}
-{/*         )} */}
-{/*       </section> */}
 
     </div>
   );

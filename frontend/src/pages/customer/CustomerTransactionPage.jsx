@@ -216,11 +216,6 @@ const filteredRecipientOptions = recipientOptions.filter((account) => {
                   </option>
                 ))}
             </select>
-
-
-
-
-
 <label style={{
   display: "block",
   fontSize: "14px",

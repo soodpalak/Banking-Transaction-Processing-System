@@ -68,7 +68,7 @@ function AuditLogs() {
   };
 
   return (
-  //  <div className="page-container">
+
       <div className="page-container audit-logs-page">
       <div className="page-header">
         <div>

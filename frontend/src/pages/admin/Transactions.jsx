@@ -12,7 +12,7 @@ function Transactions() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-// const pageSize = 50;
+
 const [pageSize, setPageSize] = useState(10);
   const loadTransactions = async () => {
     try {
